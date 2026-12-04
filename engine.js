@@ -126,8 +126,22 @@ function TrackerEngine() {
   const toUTC = s => new Date(Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)));
   const ymd = d => d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
 
-  function todayISO() {
-    const d = new Date();
+  /**
+   * Today's date. With `tz` (the Sheet's time zone, e.g. 'Australia/Sydney') it's the book's day, so a phone in
+   * Malaysia agrees with the server between midnight and 3 am Sydney time. Without it (or if the device can't do
+   * time zones) it's the device's own day.
+   */
+  function todayISO(tz, now) {
+    const d = now || new Date();
+    if (tz) {
+      try {
+        const m = new Intl.DateTimeFormat('en-US', { timeZone: String(tz), year: 'numeric', month: '2-digit', day: '2-digit' })
+          .format(d).match(/(\d{1,2})\D+(\d{1,2})\D+(\d{4})/);
+        if (m) return m[3] + '-' + pad(+m[1]) + '-' + pad(+m[2]);
+      } catch (e) {
+        // An unknown time zone or no Intl: fall back to the device's day.
+      }
+    }
     return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   }
 

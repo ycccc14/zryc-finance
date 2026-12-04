@@ -291,7 +291,8 @@
   // ---------- model & chrome ----------
 
   function recompute() {
-    state.M = E.compute(state.app.data, { today: E.todayISO() });
+    // "Today" is the book's day (the Sheet's time zone, sent with the data), so a phone in another country agrees with the server.
+    state.M = E.compute(state.app.data, { today: E.todayISO(state.app.tz) });
     const M = state.M;
     if (!state.month || M.months.indexOf(state.month) < 0) state.month = E.monthOf(M.today);
     if (state.person !== 'All' && M.codes.indexOf(state.person) < 0) state.person = 'All';
@@ -2402,7 +2403,7 @@
       ['extraHours', 'Extra hours'], ['totalHours', 'Total hours (if no days column)'], ['gross', 'Gross pay (if no hours)'],
       ['rate', 'Hourly rate'], ['actualTax', 'Tax withheld (payslip)'], ['note', 'Note']],
     expenses: [['date', 'Date', true], ['person', 'Person', true], ['amount', 'Amount', true], ['category', 'Category', true],
-      ['description', 'Description'], ['splitPct', 'Shared split % (1st person)']],
+      ['description', 'Description'], ['splitPct', 'Shared split % (1st person, e.g. 50)']],
     adjustments: [['date', 'Date', true], ['person', 'Person', true], ['fromFund', 'From fund'], ['toFund', 'To fund'],
       ['amount', 'Amount', true], ['note', 'Note']],
   };
@@ -2486,8 +2487,9 @@
       delete rec.gross;
     }
     if (kind === 'expenses' && rec.splitPct !== '') {
-      const n = Number(String(rec.splitPct).replace('%', ''));
-      rec.splitPct = n > 1 ? n / 100 : n;
+      // Always a percentage, as the column says: 1 is 1% and 50 or "50%" is 50% (it used to guess, so 1 became 100%).
+      const n = Number(String(rec.splitPct).replace('%', '').trim());
+      rec.splitPct = n / 100;
     }
     return rec;
   }
@@ -2709,7 +2711,8 @@
   /** The two shares in the keypad's currency (the other one is the total minus the typed one), and the 1st person's %. */
   function splitVals() {
     const F = state.form;
-    const total = calcValue(F.calc.expr);
+    // The total as it's saved (whole cents): a total like 6.67 ÷ 2 = 3.335 would otherwise make a share of 3.34 come to 100.15%.
+    const total = E.round2(calcValue(F.calc.expr));
     const fix = F.splitFix;
     if (!fix || blank(fix.v) || !isFinite(Number(fix.v)) || !isFinite(total) || !total) return { a: '', b: '', pct: '', ok: false, total };
     const v = E.round2(Number(fix.v));
@@ -2717,7 +2720,7 @@
     const a = fix.who === 0 ? v : other;
     const b = fix.who === 0 ? other : v;
     const ok = a * total >= 0 && b * total >= 0; // each between 0 and the total
-    return { a, b, ok, pct: ok ? (a / total) * 100 : '', total };
+    return { a, b, ok, pct: ok ? Math.min(100, Math.max(0, (a / total) * 100)) : '', total };
   }
 
   const splitShown = (v, i) => (state.form.splitFix && state.form.splitFix.who === i ? state.form.splitFix.v : blank(v.a) ? '' : i === 0 ? v.a : v.b);
@@ -3741,7 +3744,7 @@
     const lines = [['Type'].concat(cols).map(cell).join(',')];
     kinds.forEach(k => data[k].forEach(r => lines.push([KIND_LABEL[k]].concat(cols.map(c => r[c])).map(cell).join(','))));
     // The byte-order mark tells Excel it's UTF-8 (emoji, ringgit notes, Chinese descriptions).
-    return { csv: '﻿' + lines.join('\r\n') + '\r\n', rows: lines.length - 1, name: 'ZR-YC-Finance-' + E.todayISO() + '.csv' };
+    return { csv: '﻿' + lines.join('\r\n') + '\r\n', rows: lines.length - 1, name: 'ZR-YC-Finance-' + E.todayISO(state.app.tz) + '.csv' };
   }
   window.__trackerBackup = backupCsv;
 
@@ -3902,6 +3905,8 @@
     if (html && inner) inner.insertAdjacentHTML('beforeend', html);
   }
   window.addEventListener('offline', showNet);
+  // Back online: hide the line straight away (not at the next check) and catch up now.
+  window.addEventListener('online', () => { netFails = 0; showNet(); checkForUpdates(); });
 
   window.__trackerReload = reload;
   window.__trackerCheck = checkForUpdates; // the iPhone app calls this when a notification arrives
