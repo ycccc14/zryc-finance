@@ -307,7 +307,8 @@ function TrackerEngine() {
     const allocations = (raw.allocations || []).filter(a => validDate(a.from)).map(a => {
       const p = {};
       funds.forEach(f => { p[f.name] = pct(a.pct && a.pct[f.name]); });
-      return { from: a.from, pct: p, total: sum(funds.map(f => p[f.name])) };
+      // person: whose pay this version splits (a person code); empty = everyone's.
+      return { from: a.from, person: String(a.person || '').trim(), pct: p, total: sum(funds.map(f => p[f.name])) };
     }).sort((a, b) => (a.from < b.from ? -1 : 1));
     const categories = (raw.categories || []).filter(c => !isBlank(c.name)).map(c => ({
       name: String(c.name).trim(),
@@ -444,10 +445,16 @@ function TrackerEngine() {
     return { balance, amount: Math.abs(balance), debtor, creditor: debtor ? (debtor === a ? b : a) : '', events, openFrom };
   }
 
-  function allocationFor(date, versions) {
-    let v = versions[0] || null;
-    versions.forEach(a => { if (a.from <= date) v = a; });
-    return v;
+  /**
+   * The budget split for pay on `date` (versions sorted by date). A person's own versions win:
+   * their latest one from on or before the date, else the latest one for everyone (no person),
+   * else the first one for everyone (or the person's first, or the first of all), as before.
+   */
+  function allocationFor(date, versions, person) {
+    const latest = list => { let v = null; list.forEach(a => { if (a.from <= date) v = a; }); return v; };
+    const own = person ? versions.filter(a => a.person === person) : [];
+    const everyone = versions.filter(a => !a.person);
+    return latest(own) || latest(everyone) || everyone[0] || own[0] || versions[0] || null;
   }
 
   /**
@@ -527,8 +534,9 @@ function TrackerEngine() {
     if (!S.allocations.length) warn('No budget allocation is set. Add one in Settings → Allocation.');
     S.allocations.forEach(a => {
       if (Math.abs(a.total - 1) > 0.00005) {
-        warn('The budget allocation from ' + a.from + ' adds up to ' + (a.total * 100).toFixed(2) + '%, not 100%.');
+        warn('The budget allocation ' + (a.person ? 'for ' + a.person + ' ' : '') + 'from ' + a.from + ' adds up to ' + (a.total * 100).toFixed(2) + '%, not 100%.');
       }
+      if (a.person && codes.indexOf(a.person) < 0) warn('The budget allocation from ' + a.from + ' is for unknown person "' + a.person + '", so no pay uses it.');
     });
     S.categories.forEach(c => {
       if (fundNames.indexOf(c.fund) < 0) warn('Category "' + c.name + '" is mapped to "' + c.fund + '", which is not a fund.');
@@ -563,7 +571,7 @@ function TrackerEngine() {
       const intoFund = !wallet && fundNames.indexOf(String(r.intoFund || '').trim()) >= 0 ? String(r.intoFund).trim() : '';
       const otherTaxable = otherNet && yes(r.otherTaxable) ? otherNet : 0;
       const net = round2(gross - tax + otherNet);
-      const version = allocationFor(r.date, S.allocations);
+      const version = allocationFor(r.date, S.allocations, p.code);
       const alloc = {};
       // Pay is split by the budget %; other income too, unless it goes into one chosen fund.
       const splitPart = intoFund || wallet ? net - otherNet : net;
@@ -1038,7 +1046,8 @@ function TrackerEngine() {
       people: S.people, codes, keys, funds: S.funds, fundNames, categories: S.categories,
       accounts: accountNames, ledgers, accountFunds: accountNames.reduce((o, a) => { o[a] = heldIn(a); return o; }, {}),
       allocations: S.allocations,
-      currentAllocation: allocationFor(today, S.allocations),
+      currentAllocation: allocationFor(today, S.allocations), // the version for everyone (as before)
+      currentAllocationBy: codes.reduce((o, c) => { o[c] = allocationFor(today, S.allocations, c); return o; }, {}),
       income, expenses, adjustments, interest, paybacks, split, bills: billsOf(data.bills, codes),
       viewer, wallets, walletTransfers, walletTotals,
       weekly: Object.keys(weekly).sort().map(k => weekly[k]),

@@ -1213,11 +1213,11 @@
     const sel = state.person;
     const m = state.month;
     const fy = state.fy;
-    const A = M.currentAllocation;
+    const A = (M.currentAllocationBy && M.currentAllocationBy[sel]) || M.currentAllocation; // the selected person's own split
     const funds = M.fundNames;
     const ok = A && Math.abs(A.total - 1) <= 0.00005;
 
-    const allocCard = `<section class="card hide-phone"><div class="card-head"><h2>How each pay is split</h2><span class="hint">${A ? 'from ' + fmtDate(A.from) : ''}</span></div>
+    const allocCard = `<section class="card hide-phone"><div class="card-head"><h2>How each pay is split</h2><span class="hint">${A ? (A.person ? esc(pName(A.person)) + ' · ' : '') + 'from ' + fmtDate(A.from) : ''}</span></div>
       ${A ? stackBar(funds.map(f => ({ label: f, value: A.pct[f], colour: fColour(f) }))) : ''}
       <div style="margin-top:10px">${funds.map(f => `<div class="insight">${tile(fIcon(f), fColour(f), 'sm')}
         <div style="flex:1;min-width:0"><strong>${esc(f)}</strong><div class="muted small">${esc(fundOf(f).account)}</div></div>
@@ -1857,8 +1857,10 @@
     const k = `data-key="${esc(c.key)}" aria-label="${esc(c.label)}"`;
     const val = blank(v) ? '' : v;
     if (c.type === 'select') {
-      const opts = c.options.indexOf(String(val)) < 0 && val !== '' ? [String(val)].concat(c.options) : c.options;
-      return `<select ${k}>${opts.map(o => `<option${String(o) === String(val) ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+      // An option is a value, or { value, label } to show other words (e.g. '' as "Everyone").
+      const options = c.options.map(o => (o && typeof o === 'object' ? o : { value: String(o), label: String(o) }));
+      const opts = !options.some(o => o.value === String(val)) && val !== '' ? [{ value: String(val), label: String(val) }].concat(options) : options;
+      return `<select ${k}>${opts.map(o => `<option value="${esc(o.value)}"${o.value === String(val) ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
     }
     if (c.type === 'pct') return `<input ${k} data-type="pct" type="number" step="any" inputmode="decimal" value="${val === '' ? '' : +(E.pct(val) * 100).toFixed(4)}">`;
     if (c.type === 'number') return `<input ${k} data-type="number" type="number" step="any" inputmode="decimal" value="${esc(val)}">`;
@@ -1892,7 +1894,7 @@
     const people = S.people.map(p => Object.assign({}, p, { tft: yesNo(p.tft), medicare: blank(p.medicare) ? 'Yes' : yesNo(p.medicare), scale: blank(p.scale) ? 'Auto' : String(p.scale) }));
     const fundCols = M.fundNames.map((f, i) => ({ key: 'f' + i, label: f, type: 'pct' }));
     const allocRows = S.allocations.map(a => {
-      const r = { from: a.from };
+      const r = { from: a.from, person: a.person || '' };
       M.fundNames.forEach((f, i) => { r['f' + i] = a.pct[f]; });
       return r;
     });
@@ -1944,9 +1946,10 @@
         ${saveBar('save-funds', 'Save funds')}</section>
 
       <section class="card"><div class="card-head"><h2>🥧 Allocation</h2></div>
-        ${grid('g-alloc', [{ key: 'from', label: 'Effective from', type: 'date' }].concat(fundCols), allocRows, 'Add a new allocation version')}
+        ${grid('g-alloc', [{ key: 'from', label: 'Effective from', type: 'date' },
+          { key: 'person', label: 'Person', type: 'select', options: [{ value: '', label: 'Everyone' }].concat(M.codes) }].concat(fundCols), allocRows, 'Add a new allocation version')}
         <p class="small" id="alloc-totals"></p>
-        <p class="muted small">Percent of each net pay put into each fund. A pay uses the latest version on or before its date, so to change the split from a certain date, add a row instead of editing the old one.</p>
+        <p class="muted small">Percent of each net pay put into each fund. A pay uses the latest version on or before its date, so to change the split from a certain date, add a row instead of editing the old one. Person: a row for one person is used for their pay only; until they have one on or before the pay date, their pay uses the latest “Everyone” row.</p>
         ${saveBar('save-alloc', 'Save allocation')}</section>
 
       <section class="card"><div class="card-head"><h2>🏷️ Categories</h2></div>
@@ -2346,9 +2349,9 @@
     const el = $('#alloc-totals');
     if (!el) return;
     el.innerHTML = readGrid('g-alloc').map(r => {
-      const total = sumOf(Object.keys(r).filter(k => k !== 'from'), k => Number(r[k]) || 0);
+      const total = sumOf(Object.keys(r).filter(k => k !== 'from' && k !== 'person'), k => Number(r[k]) || 0);
       const ok = Math.abs(total - 1) < 0.00005;
-      return `<span class="tag ${ok ? 'good' : 'bad'}">${esc(r.from || '(no date)')}: ${pctf(total, 2)}${ok ? ' ✓' : ' — must be 100%'}</span>`;
+      return `<span class="tag ${ok ? 'good' : 'bad'}">${esc((r.person || 'Everyone') + ' · ' + (r.from || '(no date)'))}: ${pctf(total, 2)}${ok ? ' ✓' : ' — must be 100%'}</span>`;
     }).join(' ');
   }
 
@@ -3645,10 +3648,10 @@
       const rows = readGrid('g-alloc').map(r => {
         const pct = {};
         M.fundNames.forEach((f, i) => { pct[f] = r['f' + i] === '' ? 0 : r['f' + i]; });
-        return { from: r.from, pct };
+        return { from: r.from, person: r.person || '', pct };
       });
       const bad = rows.find(r => Math.abs(sumOf(Object.keys(r.pct), f => r.pct[f]) - 1) > 0.00005);
-      if (bad && !confirm('The allocation from ' + bad.from + ' does not add up to 100%. Save anyway?')) return null;
+      if (bad && !confirm('The allocation ' + (bad.person ? 'for ' + bad.person + ' ' : '') + 'from ' + bad.from + ' does not add up to 100%. Save anyway?')) return null;
       return saveSettings({ allocations: rows }, button);
     }
     if (act === 'save-tax') {
@@ -3696,11 +3699,11 @@
       });
       if (missing.length) throw new Error('Couldn’t find fund ' + missing.join(', ') + '. Set the split in Settings → Allocation.');
       const from = visaSplitFrom();
-      const rows = (state.app.data.settings.allocations || []).filter(a => a.from !== from).map(a => {
+      const rows = (state.app.data.settings.allocations || []).filter(a => a.from !== from || a.person).map(a => {
         const p = {};
         names.forEach(f => { p[f] = (a.pct && a.pct[f]) || 0; });
-        return { from: a.from, pct: p };
-      }).concat([{ from, pct }]).sort((a, b) => (a.from < b.from ? -1 : 1));
+        return { from: a.from, person: a.person || '', pct: p };
+      }).concat([{ from, person: '', pct }]).sort((a, b) => (a.from < b.from ? -1 : 1));
       await serverUpdate('saveSettings', [{ allocations: rows }], '✓ New split from ' + fmtDate(from) + ': Visa 485 23%');
     } catch (err) {
       if (button) button.disabled = false;
