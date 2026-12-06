@@ -390,29 +390,18 @@
   }
 
   /** People on the monthly plan whose own split from the plan's start isn't saved yet. */
-  const planUnset = () => state.M.codes.filter(c => E.planOf(c) && !state.M.allocations.some(a => a.person === c && a.from === E.planOf(c).from));
-  /**
-   * The split a person on the monthly plan gets from its start: ZR's is PLAN_SPLIT. With a fixed budget (YC) it's their
-   * current split with Living Expenses at 0% and its share added to Savings. { pct, missing }
-   */
+  /** People on the monthly plan who get a new split when it starts (YC keeps theirs). */
+  const PLAN_SPLITS = { ZR: PLAN_SPLIT };
+  const planUnset = () => state.M.codes.filter(c => E.planOf(c) && PLAN_SPLITS[c] && !state.M.allocations.some(a => a.person === c && a.from === E.planOf(c).from));
   function planSplit(c) {
     const names = state.M.fundNames;
     const pct = {};
     names.forEach(f => { pct[f] = 0; });
     const missing = [];
-    if (!E.planOf(c).budget) {
-      PLAN_SPLIT.forEach(([label, share, test]) => {
-        const f = names.find(n => test.test(n));
-        if (f) pct[f] = share; else if (share) missing.push(label);
-      });
-      return { pct, missing };
-    }
-    const now = (state.M.currentAllocationBy && state.M.currentAllocationBy[c]) || state.M.currentAllocation || { pct: {} };
-    names.forEach(f => { pct[f] = now.pct[f] || 0; });
-    const living = names.find(n => /^living/i.test(n));
-    const savings = names.find(n => /^savings?$/i.test(n));
-    if (!living || !savings) missing.push(living ? 'Savings' : 'Living Expenses');
-    else { pct[savings] = Math.round((pct[savings] + pct[living]) * 10000) / 10000; pct[living] = 0; }
+    PLAN_SPLITS[c].forEach(([label, share, test]) => {
+      const f = names.find(n => test.test(n));
+      if (f) pct[f] = share; else if (share) missing.push(label);
+    });
     return { pct, missing };
   }
   function planNotice() {
@@ -425,7 +414,7 @@
     const zero = state.M.fundNames.filter(f => !sp[f]).map(esc).join(', ');
     return `<section class="card" style="border:2px solid var(--brand-deep)"><div class="row" style="flex-wrap:nowrap;align-items:flex-start">${avatar(c, 'lg')}
       <div style="flex:1"><strong>${esc(pName(c))}: pay into ${esc(plan.payAccount)}, move money monthly</strong><div class="muted small">From the pay on ${esc(fmtDate(plan.from))}, ${esc(pName(c))}’s split is ${list}${zero ? ' (' + zero + ' 0%)' : ''}.
-        The whole pay goes into ${esc(plan.payAccount)}. On the 1st the Everyday Account is topped up to ${plan.budget ? money(E.num(plan.budget)) + ' (or you keep what’s left until next month)' : 'last month’s Living share'}; on the month’s last payday the Tuition, GPGZ, Emergency and Visa shares go across.</div>
+        The whole pay goes into ${esc(plan.payAccount)}. On the 1st the Everyday Account is topped up to last month’s Living share; on the month’s last payday the Tuition, GPGZ, Emergency and Visa shares go across.</div>
       <button class="btn primary" data-act="plan-split" data-key="${esc(c)}" style="margin-top:10px">Save ${esc(pName(c))}’s split</button></div></div></section>`;
   }
 
@@ -986,19 +975,28 @@
   function topUpCard() {
     const M = state.M;
     const m = E.monthOf(M.today);
-    const rows = planPeople().map(c => E.everydayTopUp(M, c, m)).filter(t => t && t.started && t.needed && !t.done && !store.get('topup-' + t.person + '-' + m));
-    if (!rows.length) return '';
-    const everyday = (fundOf(rows[0].funds[0]) || {}).account || 'Everyday Account';
+    const all = planPeople().map(c => E.everydayTopUp(M, c, m)).filter(Boolean);
     const line = (k, v, cls) => `<div class="line"><span>${k}</span><strong${cls ? ` class="${cls}"` : ''}>${v}</strong></div>`;
     const net = t => t.pays.reduce((x, r) => x + r.net, 0);
-    return `<section class="card" style="border:2px solid var(--brand-deep)"><div class="card-head"><h2>💳 Top up ${esc(everyday)}</h2><span class="hint">${monthLong(m)} budget</span></div>${rows.map(t => `<div class="insight" style="align-items:flex-start">${avatar(t.person, 'lg')}<div style="flex:1;min-width:0">
+    const everyday = t => (fundOf(t.funds[0]) || {}).account || 'Everyday Account';
+    // On the 1st: last month's unspent budget becomes Savings, and the Everyday Account gets the budget (or the first part of it).
+    const first = all.filter(t => t.started && !t.done && !store.get('topup-' + t.person + '-' + m)).map(t => `<div class="insight" style="align-items:flex-start">${avatar(t.person, 'lg')}<div style="flex:1;min-width:0">
         <strong>${esc(pName(t.person))} · ${monthLong(m)} budget ${money(t.budget)}</strong>
-        <div class="muted small">${t.fixed ? 'The same every month' : `${pctf(net(t) ? t.budget / net(t) : 0)} of ${monthLong(t.prev)}’s ${t.pays.length} pays (${money(net(t))})`}</div>
-        <div class="receipt" style="margin-top:6px">${line('Left in ' + esc(everyday) + ' from ' + monthLong(t.prev), money(t.leftover), t.leftover < 0 ? 'neg' : '')}
-          ${line('Top up from ' + esc(t.payAccount), money(t.topUp))}</div>
-        <div class="row" style="margin-top:8px"><button class="btn primary" data-act="topup-done" data-key="${esc(t.person)}">✅ ${t.fixed ? 'Top up' : 'Done, moved'} ${money(t.topUp)}</button>
-          ${t.fixed ? `<button class="btn" data-act="topup-keep" data-key="${esc(t.person)}">Keep ${money(Math.max(0, t.leftover))}, wait till ${monthLong(E.addMonths(m, 1))}</button>` : ''}</div></div></div>`).join('')}
-      <p class="muted small" style="margin:6px 0 0">Pay goes into ${esc(rows[0].payAccount)}; ${esc(everyday)} gets topped up once a month, so it starts with the budget. ${rows.some(t => t.fixed) ? 'Keep: nothing is moved, this month’s budget is what’s left, and next month it’s topped up again.' : ''}</p></section>`;
+        <div class="muted small">${pctf(net(t) ? t.budget / net(t) : 0)} of ${monthLong(t.prev)}’s ${t.pays.length} pays (${money(net(t))})</div>
+        <div class="receipt" style="margin-top:6px">${line('Unspent from ' + monthLong(t.prev) + ' → Savings', money(t.leftover), t.leftover < 0 ? 'neg' : '')}
+          ${line('In ' + esc(everyday(t)) + ' now', money(t.cash), t.cash < 0 ? 'neg' : '')}
+          ${line('Move from ' + esc(t.payAccount), money(t.topUp))}
+          ${t.firstMove < t.budget ? line('Stays in ' + esc(t.payAccount) + ' for later', money(Math.max(0, t.budget - Math.max(t.firstMove, t.cash)))) : ''}</div>
+        <button class="btn primary" data-act="topup-done" data-key="${esc(t.person)}" style="margin-top:8px">✅ ${t.topUp > 0.004 ? 'Done, moved ' + money(t.topUp) : 'OK'}</button></div></div>`);
+    // During the month: the Everyday Account is low and part of the budget is still in Self Saving.
+    const low = all.filter(t => t.done && t.lowAt !== null && t.now <= t.lowAt + 0.004 && t.rest > 0.004 && !store.get('lowtop-' + t.person + '-' + m + '-' + t.rest.toFixed(2))).map(t => `<div class="insight" style="align-items:flex-start">${avatar(t.person, 'lg')}<div style="flex:1;min-width:0">
+        <strong>${esc(pName(t.person))} · ${money(t.now)} left in ${esc(everyday(t))}</strong>
+        <div class="muted small">${money(t.rest)} of your ${monthLong(m)} budget is still in ${esc(t.payAccount)}. Move it across now, or keep it there? What you don’t spend counts as savings next month either way.</div>
+        <div class="row" style="margin-top:8px"><button class="btn primary" data-act="topup-rest" data-key="${esc(t.person)}">✅ Top up ${money(t.rest)}</button>
+          <button class="btn" data-act="topup-later" data-key="${esc(t.person)}">Keep it in ${esc(t.payAccount)}</button></div></div></div>`);
+    if (!first.length && !low.length) return '';
+    return `<section class="card" style="border:2px solid var(--brand-deep)"><div class="card-head"><h2>💳 Top up ${esc(everyday(all[0]))}</h2><span class="hint">${monthLong(m)} budget</span></div>${first.join('')}${low.join('')}
+      ${first.length ? `<p class="muted small" style="margin:6px 0 0">Pay goes into ${esc(all[0].payAccount)}. On the 1st, last month’s unspent budget is counted as Savings and ${esc(everyday(all[0]))} starts the month with the budget${all.some(t => t.firstMove < t.budget) ? ' (or its first part)' : ''}.</p>` : ''}</section>`;
   }
 
   /** Monthly plan, on the month's last payday: the month's shares for the other savings accounts, moved from Self Saving in one go. */
@@ -4478,28 +4476,26 @@
         state.app.data.income.forEach(r => { if (r.id in was) r.transferred = was[r.id]; });
         refreshLocal(); toast(errText(err), true); saveDone(null);
       });
-    } else if (act === 'topup-done' || act === 'topup-keep') {
+    } else if (act === 'topup-done' || act === 'topup-rest') {
       const m = E.monthOf(state.M.today);
       const t = E.everydayTopUp(state.M, key, m);
       if (!t) return;
       const living = t.funds[0];
       const savings = (state.M.funds.find(f => f.account === t.payAccount && /^savings?$/i.test(f.name)) || state.M.funds.find(f => f.account === t.payAccount) || {}).name || 'Savings';
-      const rec = { id: newId('adjustments'), date: state.M.today, person: key, fromFund: savings, toFund: living, amount: 0, note: '' };
-      if (act === 'topup-keep') {
-        // Nothing moves: an entry of $0 just says this month's top-up was skipped (on every phone).
-        store.set('topup-' + key + '-' + m, '1');
-        rec.note = E.TOP_UP_NOTE + ' ' + monthLong(m) + ': skipped, kept $' + Math.max(0, t.leftover).toFixed(2) + ' until ' + monthLong(E.addMonths(m, 1));
-        persist('adjustments', rec, true, '✓ ' + pName(key) + ' keeps ' + money(Math.max(0, t.leftover)) + ' for ' + monthLong(m));
-        return;
-      }
-      const move = E.round2(t.move);
-      const msg = '✓ ' + pName(key) + '’s ' + monthLong(m) + ' budget set to ' + money(t.budget);
-      if (Math.abs(move) < 0.005) { store.set('topup-' + key + '-' + m, '1'); renderKeepingPlace(); toast(msg); return; }
-      // + : money moved from Self Saving into Everyday (Savings → Living). − : last month's Living share was already counted in
-      // Everyday, so the unspent part stays in Self Saving as Savings (Living → Savings).
-      Object.assign(rec, { fromFund: move > 0 ? savings : living, toFund: move > 0 ? living : savings, amount: Math.abs(move),
-        note: E.TOP_UP_NOTE + ' ' + monthLong(m) + ': moved $' + t.topUp.toFixed(2) + ' from ' + t.payAccount + (t.fixed ? '' : t.leftover >= 0 ? ', unspent ' + monthLong(t.prev) + ' kept as Savings' : ', ' + monthLong(t.prev) + ' overspend covered') });
-      persist('adjustments', rec, true, msg);
+      // Book entry + the real money moved (in the note). On the 1st: unspent budget → Savings (or an overspend covered).
+      // Later in the month the budget is already in Living Expenses, so the entry is $0 and only records the move.
+      const move = act === 'topup-done' ? E.round2(t.move) : 0;
+      const moved = act === 'topup-done' ? t.topUp : t.rest;
+      const msg = act === 'topup-done' ? '✓ ' + pName(key) + '’s ' + monthLong(m) + ' budget: ' + money(t.budget) : '✓ ' + money(t.rest) + ' moved into ' + (fundOf(living) || {}).account;
+      if (Math.abs(move) < 0.005 && Math.abs(moved) < 0.005) { store.set('topup-' + key + '-' + m, '1'); renderKeepingPlace(); toast(msg); return; }
+      persist('adjustments', { id: newId('adjustments'), date: state.M.today, person: key, fromFund: move < 0 ? living : savings, toFund: move < 0 ? savings : living, amount: Math.abs(move),
+        note: E.TOP_UP_NOTE + ' ' + monthLong(m) + ': moved $' + Math.max(0, moved).toFixed(2) + ' from ' + t.payAccount + (act === 'topup-rest' ? ' (rest of the budget)'
+          : Math.abs(t.leftover) < 0.005 ? '' : t.leftover > 0 ? ', unspent ' + monthLong(t.prev) + ' $' + t.leftover.toFixed(2) + ' → Savings' : ', ' + monthLong(t.prev) + ' overspend covered') }, true, msg);
+    } else if (act === 'topup-later') {
+      const t = E.everydayTopUp(state.M, key, E.monthOf(state.M.today));
+      store.set('lowtop-' + key + '-' + t.month + '-' + t.rest.toFixed(2), '1');
+      renderKeepingPlace();
+      toast('OK, it stays in ' + t.payAccount);
     } else if (act === 'plan-split') {
       addPlanSplit(el);
     } else if (act === 'backup-csv') {
