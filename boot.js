@@ -12,6 +12,13 @@
     del: function (k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } },
   };
   var started = false;
+
+  // No pinch zoom, like a native app. iPhone Safari ignores user-scalable=no in the viewport tag, so stop the
+  // two-finger gesture itself (gesture* events are Safari's pinch; a 2-finger touchmove covers other browsers).
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (t) {
+    document.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false });
+  });
+  document.addEventListener('touchmove', function (e) { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
   window.__PWA__ = true;
   // The app saves changes in the background; keep the copy used for instant start-up current.
   window.__trackerCache = function (app) { store.set(CACHE, JSON.stringify(app)); };
