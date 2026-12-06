@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -405,7 +405,7 @@
   .sheet { cursor: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   .modal { overscroll-behavior: contain; }
   /* No double-tap zoom (or 300 ms tap delay) anywhere: children can only narrow this, never undo it.
-     Pinch zoom and scrolling still work. */
+     No pinch zoom either, like a native app (viewport meta + the gesture guard in boot.js); scrolling still works. */
   html, button, a, select, [role=button], [data-act] { touch-action: manipulation; }
   /* dvh = the visible height with Safari's toolbars, so the Save button is never hidden. */
   .sheet { max-height: 94vh; max-height: 94dvh; }
@@ -798,8 +798,8 @@
   <div id="lock" class="lock" hidden></div>
   <div id="pair" hidden></div>
   <script src="vendor/chart.umd.js"></script>
-  <script src="engine.js?v=02fd2f0438"></script>
-  <script>window.__API__ = 'https://script.google.com/macros/s/AKfycbwCJHHo-c-g1w1cmaxhtk2mJoHPa9-KMviPK4LY1PrmuAXcLhm5J0kNenylmUy0bi5TTg/exec'; window.__BUILD__ = '02fd2f0438';</script>
-  <script src="boot.js?v=02fd2f0438"></script>
+  <script src="engine.js?v=8e48356c17"></script>
+  <script>window.__API__ = 'https://script.google.com/macros/s/AKfycbwCJHHo-c-g1w1cmaxhtk2mJoHPa9-KMviPK4LY1PrmuAXcLhm5J0kNenylmUy0bi5TTg/exec'; window.__BUILD__ = '8e48356c17';</script>
+  <script src="boot.js?v=8e48356c17"></script>
 </body>
 </html>
