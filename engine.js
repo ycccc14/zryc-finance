@@ -83,16 +83,32 @@ function TrackerEngine() {
    * money is moved once a month:
    * - on the 1st, the Everyday Account is topped up to last month's Living Expenses share (whatever is left from last
    *   month stays there, so only what was spent goes back; the unspent part is kept in Self Saving as Savings);
-   * - on the month's last payday, the month's shares for the other accounts (Shared Saving, GoalSaver, Visa GoalSaver)
-   *   go across from Self Saving in one go.
+   * - on every payday, the Emergency Fund and Visa 485 shares go to GoalSaver and Visa GoalSaver (PLAN_WEEKLY_FUNDS);
+   * - on the month's last payday, the month's shares for the other accounts (Shared Saving: Tuition + GPGZ) go across
+   *   from Self Saving in one go.
    * So the everyday budget for a month is last month's Living Expenses share, not this month's.
    * Each person's pay is split by their own budget % (Allocations), so YC keeps YC's split.
    */
-  const MONTHLY_PLAN = { ZR: { from: '2026-12-08', payAccount: 'Self Saving' }, YC: { from: '2026-12-08', payAccount: 'Self Saving' } };
+  // YC: only $300 of the budget goes into the Everyday Account at the top-up; the rest waits in Self Saving until
+  // the account is down to $100, when the app asks to move it. Unspent budget (moved or not) becomes Savings next month.
+  const MONTHLY_PLAN = {
+    ZR: { from: '2026-12-08', payAccount: 'Self Saving' },
+    YC: { from: '2026-12-08', payAccount: 'Self Saving', firstMove: 300, lowAt: 100 },
+  };
   const planOf = person => MONTHLY_PLAN[person] || null;
   /** A pay (wages) that is on the monthly plan. */
   const onPlan = r => !!(r && r.isPay && planOf(r.person) && r.date >= planOf(r.person).from);
   const TOP_UP_NOTE = 'Everyday top-up';
+  /** On the plan, these funds' shares still go to their own accounts (GoalSaver, Visa GoalSaver) on every payday. */
+  const PLAN_WEEKLY_FUNDS = ['Emergency Fund', 'Visa 485'];
+  /** A $0 adjustment with this note (and the month, e.g. "December 2026") says the month's other shares were moved. */
+  const MONTH_MOVE_NOTE = 'Monthly savings transfer';
+  /**
+   * Budget kept in Self Saving (firstMove): a top-up entry's note says "keeps $160.80 in Self Saving", and moving it
+   * later is a $0 entry noted "… moved $160.80 from Self Saving (rest of the budget)".
+   */
+  const keptBy = r => { const x = /keeps \$([\d,]+\.\d{2}) in/.exec(String(r.note || '')); return x ? Number(x[1].replace(/,/g, '')) : 0; };
+  const restBy = r => { const x = /moved \$([\d,]+\.\d{2}) from [^(]*\(rest of the budget\)/.exec(String(r.note || '')); return x ? Number(x[1].replace(/,/g, '')) : 0; };
   /** The plan's first month ('yyyy-mm'): from then on, a month's everyday budget is last month's Living share. */
   const planMonth = person => (planOf(person) ? planOf(person).from.slice(0, 7) : '');
 
@@ -1171,10 +1187,17 @@ function TrackerEngine() {
     const planShare = from => sum(M.income.filter(r => r.person === k && onPlan(r) && r.month >= from && r.date <= upto).map(share));
     const waiting = planShare(last); // plan pays' Living share still in Self Saving
     const after = planShare(m); // this month's: stays in Self Saving until next month's top-up
-    const predicted = round2(book - waiting);
+    // Budget a top-up left in Self Saving (firstMove), less what was moved across since: not in the Everyday Account.
+    const heldIn = ym => Math.max(0, round2(sum(M.adjustments.filter(r => isTopUp(r) && r.month === ym && r.date <= upto).map(r => keptBy(r) - restBy(r)))));
+    const held = last < m ? heldIn(last) : 0;
+    const predicted = round2(book - waiting - held);
     const done = M.adjustments.find(r => isTopUp(r) && r.month === m) || null;
+    // After this month's top-up: what's in the Everyday Account now, and the budget still waiting in Self Saving.
+    const rest = done ? heldIn(m) : 0;
+    const now = done ? round2(book - after - rest) : predicted;
     return { person: k, month: m, prev, from: plan.from, payAccount: plan.payAccount, funds, pays, budget, spent, book: round2(book), waiting: round2(waiting),
-      after: round2(after), predicted, leftover: predicted, topUp: round2(budget - spent - predicted), done };
+      after: round2(after), held, predicted, leftover: predicted, topUp: round2(budget - spent - predicted), done,
+      firstMove: isBlank(plan.firstMove) ? null : num(plan.firstMove), lowAt: isBlank(plan.lowAt) ? null : num(plan.lowAt), rest, now };
   }
 
   /**
@@ -1188,11 +1211,14 @@ function TrackerEngine() {
   function topUpEntries(t, actual) {
     const a = round2(actual === '' || actual === null || actual === undefined || isNaN(Number(actual)) ? t.predicted : Number(actual));
     const missing = round2(t.predicted - a);
-    return { actual: a, topUp: round2(t.budget - t.spent - a), missing, keep: round2(t.book - missing - (t.budget - t.spent + t.after)) };
+    const left = round2(t.budget - t.spent); // the rest of the month's budget
+    // firstMove: the account gets only up to that much now (never less than what's there; never more than the budget).
+    const into = t.firstMove === null || a >= left ? left : Math.max(a, Math.min(t.firstMove, left));
+    return { actual: a, topUp: round2(into - a), held: round2(left - into), missing, keep: round2(t.book - missing - (left + t.after)) };
   }
 
   return {
-    MONTHLY_PLAN, planOf, planMonth, onPlan, everydayFunds, everydayTopUp, topUpEntries, TOP_UP_NOTE,
+    MONTHLY_PLAN, planOf, planMonth, onPlan, everydayFunds, everydayTopUp, topUpEntries, TOP_UP_NOTE, PLAN_WEEKLY_FUNDS, MONTH_MOVE_NOTE,
     compute, monthSummary, settingsOf, jointAccount, interestFundIn, fundRef, accountTags, tagNote, withhold, annualTax, autoScale, scaleFor, walletTransfer, walletMonth, WALLET_TYPES, FEE_CATEGORY,
     tdOf, tdNote, tdMaturity, tdInterest, tdTermText,
     BILL_REPEATS, billsOf, billAud, billNext, billStatus, billExpense, billPaid, daysBetween,
