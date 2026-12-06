@@ -86,8 +86,13 @@ function TrackerEngine() {
    * - on the month's last payday, the month's shares for the other accounts (Shared Saving, GoalSaver, Visa GoalSaver)
    *   go across from Self Saving in one go.
    * So the everyday budget for a month is last month's Living Expenses share, not this month's.
+   * `budget`: a fixed everyday amount for each month instead (YC: $300, with Living Expenses at 0% of pay). On the 1st
+   * the Everyday Account is topped up to it from Self Saving, or what's left is kept until next month's top-up.
    */
-  const MONTHLY_PLAN = { ZR: { from: '2026-12-08', payAccount: 'Self Saving' } };
+  const MONTHLY_PLAN = {
+    ZR: { from: '2026-12-08', payAccount: 'Self Saving' },
+    YC: { from: '2026-12-08', payAccount: 'Self Saving', budget: 300 },
+  };
   const planOf = person => MONTHLY_PLAN[person] || null;
   /** A pay (wages) that is on the monthly plan. */
   const onPlan = r => !!(r && r.isPay && planOf(r.person) && r.date >= planOf(r.person).from);
@@ -1124,6 +1129,11 @@ function TrackerEngine() {
     const mine = r => onPlan(r) && (k === ALL || r.person === k);
     const share = r => sum(funds, f => r.alloc[f] || 0);
     budget += sum(M.income.filter(r => mine(r) && r.month === addMonths(m, -1)), share) - sum(M.income.filter(r => mine(r) && r.month === m), share);
+    // A fixed monthly budget (YC): the amount (or more, if more was left), or what was left if the top-up waited until next month.
+    M.codes.filter(c => (k === ALL || k === c) && planOf(c) && !isBlank(planOf(c).budget)).forEach(c => {
+      const t = everydayTopUp(M, c, m);
+      if (t && t.started) budget += t.kept ? Math.max(0, t.leftover) : Math.max(t.budget, t.leftover);
+    });
     const used = sum(M.expenses.filter(r => r.month === m && funds.indexOf(r.fund) >= 0), r => (k === ALL ? r.amount : r.shares[k] || 0));
     return {
       income, spent, left: income - spent,
@@ -1154,13 +1164,22 @@ function TrackerEngine() {
     const start = M.general.startDate;
     const share = r => sum(funds.map(f => r.alloc[f] || 0));
     const pays = M.income.filter(r => r.person === k && onPlan(r) && r.month === prev);
-    const budget = round2(sum(pays.map(share)));
+    const fixed = !isBlank(plan.budget);
+    const budget = round2(fixed ? num(plan.budget) : sum(pays.map(share)));
     const book = sum(M.income.filter(r => r.person === k && r.date >= start && r.date <= end).map(share))
       + sum(M.adjustments.filter(r => r.person === k && r.date >= start && r.date <= end).map(r => (inF(r.toFund) ? r.amount : 0) - (inF(r.fromFund) ? r.amount : 0)))
       - sum(M.expenses.filter(r => r.date >= start && r.date <= end && inF(r.fund)).map(r => r.shares[k] || 0));
-    const leftover = round2(book - budget);
     const done = M.adjustments.find(r => r.person === k && r.month === m && String(r.note).indexOf(TOP_UP_NOTE) === 0) || null;
-    return { person: k, month: m, prev, from: plan.from, payAccount: plan.payAccount, funds, pays, budget, leftover, topUp: round2(budget - leftover), done };
+    const unmoved = round2(sum(pays.map(share))); // last month's Living share still in Self Saving (0 at Living 0%)
+    const leftover = round2(book - unmoved);
+    const topUp = round2(budget - leftover);
+    return {
+      person: k, month: m, prev, from: plan.from, payAccount: plan.payAccount, funds, pays, fixed, budget, leftover, topUp,
+      started: plan.from < m + '-01', // the first top-up is on the 1st after the plan starts
+      needed: fixed ? topUp > 0.004 : pays.length > 0, // a fixed budget needs a top-up only when less than it is left
+      move: round2(topUp - unmoved), // the book entry so Everyday holds the new budget: + Savings → Living, − Living → Savings
+      done, kept: !!(done && fixed && !num(done.amount)), // a fixed budget's top-up skipped until next month
+    };
   }
 
   return {
