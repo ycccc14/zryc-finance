@@ -86,8 +86,9 @@ function TrackerEngine() {
    * - on the month's last payday, the month's shares for the other accounts (Shared Saving, GoalSaver, Visa GoalSaver)
    *   go across from Self Saving in one go.
    * So the everyday budget for a month is last month's Living Expenses share, not this month's.
+   * Each person's pay is split by their own budget % (Allocations), so YC keeps YC's split.
    */
-  const MONTHLY_PLAN = { ZR: { from: '2026-12-08', payAccount: 'Self Saving' } };
+  const MONTHLY_PLAN = { ZR: { from: '2026-12-08', payAccount: 'Self Saving' }, YC: { from: '2026-12-08', payAccount: 'Self Saving' } };
   const planOf = person => MONTHLY_PLAN[person] || null;
   /** A pay (wages) that is on the monthly plan. */
   const onPlan = r => !!(r && r.isPay && planOf(r.person) && r.date >= planOf(r.person).from);

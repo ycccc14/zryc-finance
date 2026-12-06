@@ -45,6 +45,7 @@
     ['Family', 0.10, /^family/i], ['Shopping/Travel', 0.05, /^shopping/i], ['Emergency Fund', 0.05, /^emergency/i], ['Visa 485', 0.23, /^visa\s*485/i],
   ];
   /** ZR's split on the monthly plan (E.MONTHLY_PLAN), from that plan's start: 712.20 a week → 398.83 Living, 284.88 Tuition and GPGZ… a month (4 pays). */
+  const PLAN_SPLIT_FOR = ['ZR']; // others on the plan (YC) keep their own split from Settings → Allocation
   const PLAN_SPLIT = [
     ['Living Expenses', 0.14, /^living/i], ['Savings', 0.405, /^savings?$/i], ['Tuition Fund', 0.10, /^tuition/i], ['GPGZ', 0.10, /^gpgz/i],
     ['Family', 0, /^family/i], ['Shopping/Travel', 0.02, /^shopping/i], ['Emergency Fund', 0.005, /^emergency/i], ['Visa 485', 0.23, /^visa\s*485/i],
@@ -390,7 +391,7 @@
   }
 
   /** People on the monthly plan whose own split from the plan's start isn't saved yet. */
-  const planUnset = () => state.M.codes.filter(c => E.planOf(c) && !state.M.allocations.some(a => a.person === c && a.from === E.planOf(c).from));
+  const planUnset = () => state.M.codes.filter(c => E.planOf(c) && PLAN_SPLIT_FOR.indexOf(c) >= 0 && !state.M.allocations.some(a => a.person === c && a.from === E.planOf(c).from));
   function planNotice() {
     const who = planUnset();
     if (!who.length || needsAccountFix() || !visaSplitSet() || ['dashboard', 'budget', 'me'].indexOf(state.view) < 0) return '';
@@ -405,7 +406,7 @@
   async function addPlanSplit(button) {
     const c = button.dataset.key;
     const plan = E.planOf(c);
-    if (!plan) return;
+    if (!plan || PLAN_SPLIT_FOR.indexOf(c) < 0) return;
     const names = state.M.fundNames;
     const pct = {};
     names.forEach(f => { pct[f] = 0; });
