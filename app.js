@@ -44,6 +44,11 @@
     ['Living Expenses', 0.16, /^living/i], ['Savings', 0.15, /^savings?$/i], ['Tuition Fund', 0.13, /^tuition/i], ['GPGZ', 0.13, /^gpgz/i],
     ['Family', 0.10, /^family/i], ['Shopping/Travel', 0.05, /^shopping/i], ['Emergency Fund', 0.05, /^emergency/i], ['Visa 485', 0.23, /^visa\s*485/i],
   ];
+  /** ZR's split on the monthly plan (E.MONTHLY_PLAN), from that plan's start: 712.20 a week → 398.83 Living, 284.88 Tuition and GPGZ… a month (4 pays). */
+  const PLAN_SPLIT = [
+    ['Living Expenses', 0.14, /^living/i], ['Savings', 0.405, /^savings?$/i], ['Tuition Fund', 0.10, /^tuition/i], ['GPGZ', 0.10, /^gpgz/i],
+    ['Family', 0, /^family/i], ['Shopping/Travel', 0.02, /^shopping/i], ['Emergency Fund', 0.005, /^emergency/i], ['Visa 485', 0.23, /^visa\s*485/i],
+  ];
   const ACCOUNT_COLOURS = ['#2A78D6', '#1BAF7A', '#EDA100', '#E87BA4', '#008300'];
   // Wallet page: [country, currency, flag, name], and quick picks [name, card colour, badge, logo in assets/logos].
   const WALLET_PLACES = [['AU', 'AUD', '🇦🇺', 'Australia'], ['MY', 'MYR', '🇲🇾', 'Malaysia']];
@@ -338,7 +343,7 @@
     const M = state.M;
     const warnings = M.warnings.length
       ? `<div class="notice"><strong>⚠️ Check your settings</strong><ul>${M.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>` : '';
-    $view.innerHTML = warnings + accountFixNotice() + goalSaverNotice() + visaNotice() + v[3]();
+    $view.innerHTML = warnings + accountFixNotice() + goalSaverNotice() + visaNotice() + planNotice() + v[3]();
     const hooks = state.after;
     state.after = [];
     hooks.forEach(fn => fn());
@@ -382,6 +387,46 @@
     return `<section class="card" style="border:2px solid var(--brand-deep)"><div class="row" style="flex-wrap:nowrap;align-items:flex-start">${tile('🛂', '#7C3AED')}
       <div style="flex:1"><strong>New fund: Visa 485 → 🛂 Visa GoalSaver</strong><div class="muted small">${visaFund() ? '' : 'Adds the Visa 485 fund in its own new GoalSaver account. '}Starting with your next pay (dated ${esc(fmtDate(visaSplitFrom()))} or later), each pay is split: ${list}. Pay already recorded keeps its old split.</div>
       <button class="btn primary" data-act="visa-485" style="margin-top:10px">Add Visa 485 &amp; new split</button></div></div></section>`;
+  }
+
+  /** People on the monthly plan whose own split from the plan's start isn't saved yet. */
+  const planUnset = () => state.M.codes.filter(c => E.planOf(c) && !state.M.allocations.some(a => a.person === c && a.from === E.planOf(c).from));
+  function planNotice() {
+    const who = planUnset();
+    if (!who.length || needsAccountFix() || !visaSplitSet() || ['dashboard', 'budget', 'me'].indexOf(state.view) < 0) return '';
+    const c = who[0];
+    const list = PLAN_SPLIT.filter(x => x[1]).map(x => esc(x[0]) + ' ' + +(x[1] * 100).toFixed(1) + '%').join(' · ');
+    return `<section class="card" style="border:2px solid var(--brand-deep)"><div class="row" style="flex-wrap:nowrap;align-items:flex-start">${avatar(c, 'lg')}
+      <div style="flex:1"><strong>${esc(pName(c))}: pay into ${esc(E.planOf(c).payAccount)}, move money monthly</strong><div class="muted small">From the pay on ${esc(fmtDate(E.planOf(c).from))}, ${esc(pName(c))}’s split is ${list}${PLAN_SPLIT.some(x => !x[1]) ? ' (Family 0%)' : ''}.
+        The whole pay goes into ${esc(E.planOf(c).payAccount)}. On the 1st the Everyday Account is topped up to last month’s Living share; on the month’s last payday the Tuition, GPGZ, Emergency and Visa shares go across.</div>
+      <button class="btn primary" data-act="plan-split" data-key="${esc(c)}" style="margin-top:10px">Save ${esc(pName(c))}’s split</button></div></div></section>`;
+  }
+
+  async function addPlanSplit(button) {
+    const c = button.dataset.key;
+    const plan = E.planOf(c);
+    if (!plan) return;
+    const names = state.M.fundNames;
+    const pct = {};
+    names.forEach(f => { pct[f] = 0; });
+    const missing = [];
+    PLAN_SPLIT.forEach(([label, share, test]) => {
+      const f = names.find(n => test.test(n));
+      if (f) pct[f] = share; else if (share) missing.push(label);
+    });
+    if (missing.length) { toast('Couldn’t find fund ' + missing.join(', ') + '. Set the split in Settings → Allocation.', true); return; }
+    button.disabled = true;
+    const rows = (state.app.data.settings.allocations || []).filter(a => !(a.from === plan.from && a.person === c)).map(a => {
+      const p = {};
+      names.forEach(f => { p[f] = (a.pct && a.pct[f]) || 0; });
+      return { from: a.from, person: a.person || '', pct: p };
+    }).concat([{ from: plan.from, person: c, pct }]).sort((a, b) => (a.from < b.from ? -1 : 1));
+    try {
+      await serverUpdate('saveSettings', [{ allocations: rows }], '✓ ' + pName(c) + '’s split from ' + fmtDate(plan.from) + ' saved');
+    } catch (err) {
+      button.disabled = false;
+      toast(errText(err), true);
+    }
   }
 
   function monthNav() {
@@ -669,7 +714,7 @@
       <div class="mini-tabs" role="group" aria-label="Whose activity">${tabs.map(([k, l]) => `<button type="button" data-act="bill-tab" data-key="${esc(k)}" aria-pressed="${state.billTab === k}">${esc(l)}</button>`).join('')}</div></div>
       <div id="bills" style="display:grid;gap:12px">${billsHtml()}</div>`;
 
-    return summary + payCheckCard() + tdDueCard() + billsDueCard() + interestCard() + transferCard() + debtCard() + accts + bills;
+    return summary + payCheckCard() + tdDueCard() + billsDueCard() + interestCard() + topUpCard() + monthTransferCard() + transferCard() + debtCard() + accts + bills;
   }
 
   // ---------- bills & subscriptions ----------
@@ -909,11 +954,60 @@
     return `<section class="card" style="border:2px solid var(--brand-deep)"><div class="card-head"><h2>💼 Pay check</h2></div>${rows}</section>`;
   }
 
+  /** People on the monthly plan (E.MONTHLY_PLAN) that the person picked at the top covers. */
+  const planPeople = () => state.M.codes.filter(c => E.planOf(c) && (state.person === 'All' || state.person === c));
+
+  /**
+   * Monthly plan, on the 1st: top the Everyday Account up to this month's budget (last month's Living share).
+   * What's left from last month stays there, so only the difference comes from Self Saving.
+   */
+  function topUpCard() {
+    const M = state.M;
+    const m = E.monthOf(M.today);
+    const rows = planPeople().map(c => E.everydayTopUp(M, c, m)).filter(t => t && t.pays.length && !t.done && !store.get('topup-' + t.person + '-' + m));
+    if (!rows.length) return '';
+    const everyday = (fundOf(rows[0].funds[0]) || {}).account || 'Everyday Account';
+    return `<section class="card" style="border:2px solid var(--brand-deep)"><div class="card-head"><h2>💳 Top up ${esc(everyday)}</h2><span class="hint">${monthLong(m)} budget</span></div>${rows.map(t => {
+      const line = (k, v, cls) => `<div class="line"><span>${k}</span><strong${cls ? ` class="${cls}"` : ''}>${v}</strong></div>`;
+      return `<div class="insight" style="align-items:flex-start">${avatar(t.person, 'lg')}<div style="flex:1;min-width:0">
+        <strong>${esc(pName(t.person))} · ${monthLong(m)} budget ${money(t.budget)}</strong>
+        <div class="muted small">${pctf(t.budget && t.pays.length ? t.budget / E.round2(t.pays.reduce((x, r) => x + r.net, 0)) : 0)} of ${monthLong(t.prev)}’s ${t.pays.length} pays (${money(t.pays.reduce((x, r) => x + r.net, 0))})</div>
+        <div class="receipt" style="margin-top:6px">${line('Left in ' + esc(everyday) + ' from ' + monthLong(t.prev), money(t.leftover), t.leftover < 0 ? 'neg' : '')}
+          ${line('Move from ' + esc(t.payAccount), money(t.topUp))}</div>
+        <button class="btn primary" data-act="topup-done" data-key="${esc(t.person)}" style="margin-top:8px">✅ Done, moved ${money(t.topUp)}</button></div></div>`;
+    }).join('')}<p class="muted small" style="margin:6px 0 0">Your whole pay goes into ${esc(rows[0].payAccount)}. Tapping Done keeps last month’s unspent everyday money as Savings in the app, so ${esc(everyday)} starts the month with exactly the budget.</p></section>`;
+  }
+
+  /** Monthly plan, on the month's last payday: the month's shares for the other savings accounts, moved from Self Saving in one go. */
+  function monthTransferCard() {
+    const M = state.M;
+    const now = E.monthOf(M.today);
+    const out = [];
+    planPeople().forEach(c => {
+      const plan = E.planOf(c);
+      const everyday = E.everydayFunds(M).map(f => (fundOf(f) || {}).account);
+      const targets = M.accounts.filter(a => a !== plan.payAccount && everyday.indexOf(a) < 0);
+      [E.addMonths(now, -1), now].forEach(m => {
+        const pays = M.income.filter(r => r.person === c && E.onPlan(r) && r.month === m && r.date <= M.today);
+        const pending = pays.filter(r => !r.transferred);
+        if (!pending.length) return;
+        const lastPay = pays[pays.length - 1].date;
+        if (m === now && E.monthOf(E.addDays(lastPay, 7)) === m) return; // not the month's last payday yet
+        const amt = a => sumOf(pending, r => sumOf(fundsIn(a), f => r.alloc[f]));
+        out.push(`<div class="insight" style="align-items:flex-start">${avatar(c, 'lg')}<div style="flex:1;min-width:0">
+          <strong>${esc(pName(c))} · ${monthLong(m)}’s ${pending.length} pays</strong> <span class="muted small">net ${money(sumOf(pending, r => r.net))} · from ${esc(plan.payAccount)}</span>
+          <div class="receipt" style="margin-top:6px">${targets.filter(a => Math.abs(amt(a)) > 0.004).map(a => `<div class="line"><span>${esc(aIcon(a))} ${esc(a)} <span class="muted small">${fundsIn(a).filter(f => Math.abs(sumOf(pending, r => r.alloc[f])) > 0.004).map(esc).join(' + ')}</span></span><strong>${money(amt(a))}</strong></div>`).join('')}</div>
+          <button class="btn primary" data-act="xfer-done" data-key="${pending.map(r => esc(r.id)).join(',')}" style="margin-top:8px">✅ All done</button></div></div>`);
+      });
+    });
+    return out.length ? `<section class="card"><div class="card-head"><h2>💸 Monthly savings transfers</h2><span class="hint">last payday of the month</span></div>${out.join('')}</section>` : '';
+  }
+
   /** Pays (wages, not other income) from the last 3 weeks whose savings transfers aren't marked done. */
   function transferCard() {
     const M = state.M;
     const from = E.addDays(M.today, -21);
-    const pending = M.income.filter(r => r.isPay && !r.transferred && r.date >= from && r.date <= M.today && (state.person === 'All' || r.person === state.person));
+    const pending = M.income.filter(r => r.isPay && !E.onPlan(r) && !r.transferred && r.date >= from && r.date <= M.today && (state.person === 'All' || r.person === state.person));
     if (!pending.length) return '';
     const living = fundOf('Living Expenses') || M.funds[0];
     const targets = M.accounts.filter(a => !living || a !== living.account);
@@ -4361,6 +4455,20 @@
         state.app.data.income.forEach(r => { if (r.id in was) r.transferred = was[r.id]; });
         refreshLocal(); toast(errText(err), true); saveDone(null);
       });
+    } else if (act === 'topup-done') {
+      const m = E.monthOf(state.M.today);
+      const t = E.everydayTopUp(state.M, key, m);
+      if (!t) return;
+      const keep = E.round2(t.leftover);
+      const msg = '✓ ' + pName(key) + '’s ' + monthLong(m) + ' budget set to ' + money(t.budget);
+      if (Math.abs(keep) < 0.005) { store.set('topup-' + key + '-' + m, '1'); renderKeepingPlace(); toast(msg); return; }
+      // Unspent everyday money stays in the Everyday Account, so the same amount of pay stays in Self Saving as Savings (overspent: the other way).
+      const living = t.funds[0];
+      const savings = (state.M.funds.find(f => f.account === t.payAccount && /^savings?$/i.test(f.name)) || state.M.funds.find(f => f.account === t.payAccount) || {}).name || 'Savings';
+      persist('adjustments', { id: newId('adjustments'), date: state.M.today, person: key, fromFund: keep > 0 ? living : savings, toFund: keep > 0 ? savings : living,
+        amount: Math.abs(keep), note: E.TOP_UP_NOTE + ' ' + monthLong(m) + ': moved $' + t.topUp.toFixed(2) + ' from ' + t.payAccount + (keep > 0 ? ', unspent ' + monthLong(t.prev) + ' kept as Savings' : ', ' + monthLong(t.prev) + ' overspend covered') }, true, msg);
+    } else if (act === 'plan-split') {
+      addPlanSplit(el);
     } else if (act === 'backup-csv') {
       downloadBackup();
     } else if (act === 'clear-all') {

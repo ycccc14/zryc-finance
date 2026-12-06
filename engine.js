@@ -78,6 +78,22 @@ function TrackerEngine() {
   const ALSO_HELD_WITH = { 'Savings': 'Emergency Fund' };
 
   /**
+   * Monthly plan: from `from`, a person's whole pay goes straight into `payAccount` (Self Saving) on payday, instead
+   * of being moved to the savings accounts every week. The budget % still splits every pay into the funds, but the
+   * money is moved once a month:
+   * - on the 1st, the Everyday Account is topped up to last month's Living Expenses share (whatever is left from last
+   *   month stays there, so only what was spent goes back; the unspent part is kept in Self Saving as Savings);
+   * - on the month's last payday, the month's shares for the other accounts (Shared Saving, GoalSaver, Visa GoalSaver)
+   *   go across from Self Saving in one go.
+   * So the everyday budget for a month is last month's Living Expenses share, not this month's.
+   */
+  const MONTHLY_PLAN = { ZR: { from: '2026-12-08', payAccount: 'Self Saving' } };
+  const planOf = person => MONTHLY_PLAN[person] || null;
+  /** A pay (wages) that is on the monthly plan. */
+  const onPlan = r => !!(r && r.isPay && planOf(r.person) && r.date >= planOf(r.person).from);
+  const TOP_UP_NOTE = 'Everyday top-up';
+
+  /**
    * A fund kept outside its own account: the account goes at the end of the adjustment's note, as
    * "[from GoalSaver]" / "[to GoalSaver]" (the sheet only takes real fund names in From / To fund, and
    * has no account column). No tag means the fund's own account. The app shows the note without them.
@@ -1103,7 +1119,11 @@ function TrackerEngine() {
     M.funds.forEach(f => { account[f.name] = f.account; });
     let funds = M.fundNames.filter(f => account[f] === 'Everyday Account');
     if (!funds.length) funds = M.fundNames.indexOf('Living Expenses') >= 0 ? ['Living Expenses'] : M.fundNames.slice(0, 1);
-    const budget = mb && mb.by[k] ? sum(funds, f => mb.by[k].alloc[f] || 0) : 0;
+    let budget = mb && mb.by[k] ? sum(funds, f => mb.by[k].alloc[f] || 0) : 0;
+    // On the monthly plan, this month's everyday money is last month's Living share (moved on the 1st), not this month's.
+    const mine = r => onPlan(r) && (k === ALL || r.person === k);
+    const share = r => sum(funds, f => r.alloc[f] || 0);
+    budget += sum(M.income.filter(r => mine(r) && r.month === addMonths(m, -1)), share) - sum(M.income.filter(r => mine(r) && r.month === m), share);
     const used = sum(M.expenses.filter(r => r.month === m && funds.indexOf(r.fund) >= 0), r => (k === ALL ? r.amount : r.shares[k] || 0));
     return {
       income, spent, left: income - spent,
@@ -1111,7 +1131,40 @@ function TrackerEngine() {
     };
   }
 
+  /** The Everyday Account's funds (Living Expenses), as monthSummary uses them. */
+  function everydayFunds(M) {
+    const funds = M.funds.filter(f => f.account === 'Everyday Account').map(f => f.name);
+    return funds.length ? funds : M.fundNames.indexOf('Living Expenses') >= 0 ? ['Living Expenses'] : M.fundNames.slice(0, 1);
+  }
+
+  /**
+   * The monthly plan's top-up on the 1st of month `m` for one person: the new budget (last month's Living share),
+   * what should still be in the Everyday Account from last month, and how much to move from Self Saving.
+   * leftover = the Everyday funds' balance at the end of last month, less last month's plan pay (that money is
+   * still in Self Saving). Saving the top-up moves the leftover from Living Expenses to Savings in the book, so
+   * the book matches the bank: the Everyday Account then holds exactly the new budget.
+   */
+  function everydayTopUp(M, k, m) {
+    const plan = planOf(k);
+    if (!plan) return null;
+    const prev = addMonths(m, -1);
+    const end = prev + '-31';
+    const funds = everydayFunds(M);
+    const inF = f => funds.indexOf(f) >= 0;
+    const start = M.general.startDate;
+    const share = r => sum(funds.map(f => r.alloc[f] || 0));
+    const pays = M.income.filter(r => r.person === k && onPlan(r) && r.month === prev);
+    const budget = round2(sum(pays.map(share)));
+    const book = sum(M.income.filter(r => r.person === k && r.date >= start && r.date <= end).map(share))
+      + sum(M.adjustments.filter(r => r.person === k && r.date >= start && r.date <= end).map(r => (inF(r.toFund) ? r.amount : 0) - (inF(r.fromFund) ? r.amount : 0)))
+      - sum(M.expenses.filter(r => r.date >= start && r.date <= end && inF(r.fund)).map(r => r.shares[k] || 0));
+    const leftover = round2(book - budget);
+    const done = M.adjustments.find(r => r.person === k && r.month === m && String(r.note).indexOf(TOP_UP_NOTE) === 0) || null;
+    return { person: k, month: m, prev, from: plan.from, payAccount: plan.payAccount, funds, pays, budget, leftover, topUp: round2(budget - leftover), done };
+  }
+
   return {
+    MONTHLY_PLAN, planOf, onPlan, everydayFunds, everydayTopUp, TOP_UP_NOTE,
     compute, monthSummary, settingsOf, jointAccount, interestFundIn, fundRef, accountTags, tagNote, withhold, annualTax, autoScale, scaleFor, walletTransfer, walletMonth, WALLET_TYPES, FEE_CATEGORY,
     tdOf, tdNote, tdMaturity, tdInterest, tdTermText,
     BILL_REPEATS, billsOf, billAud, billNext, billStatus, billExpense, billPaid, daysBetween,
