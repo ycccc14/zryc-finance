@@ -83,8 +83,9 @@ function TrackerEngine() {
    * money is moved once a month:
    * - on the 1st, the Everyday Account is topped up to last month's Living Expenses share (whatever is left from last
    *   month stays there, so only what was spent goes back; the unspent part is kept in Self Saving as Savings);
-   * - on the month's last payday, the month's shares for the other accounts (Shared Saving, GoalSaver, Visa GoalSaver)
-   *   go across from Self Saving in one go.
+   * - on every payday, the Emergency Fund and Visa 485 shares go to GoalSaver and Visa GoalSaver (PLAN_WEEKLY_FUNDS);
+   * - on the month's last payday, the month's shares for the other accounts (Shared Saving: Tuition + GPGZ) go across
+   *   from Self Saving in one go.
    * So the everyday budget for a month is last month's Living Expenses share, not this month's.
    * `firstMove`: only this much of the budget goes into the Everyday Account on the 1st (YC: $300); the rest stays in
    * Self Saving until the Everyday Account is down to `lowAt` ($100), when the app asks to move the rest across.
@@ -98,6 +99,10 @@ function TrackerEngine() {
   /** A pay (wages) that is on the monthly plan. */
   const onPlan = r => !!(r && r.isPay && planOf(r.person) && r.date >= planOf(r.person).from);
   const TOP_UP_NOTE = 'Everyday top-up';
+  /** On the plan, these funds' shares still go to their own accounts (GoalSaver, Visa GoalSaver) on every payday. */
+  const PLAN_WEEKLY_FUNDS = ['Emergency Fund', 'Visa 485'];
+  /** A $0 adjustment with this note (and the month, e.g. "December 2026") says the month's other shares were moved. */
+  const MONTH_MOVE_NOTE = 'Monthly savings transfer';
 
   /**
    * A fund kept outside its own account: the account goes at the end of the adjustment's note, as
@@ -1208,7 +1213,7 @@ function TrackerEngine() {
   }
 
   return {
-    MONTHLY_PLAN, planOf, onPlan, everydayFunds, everydayTopUp, movedBy, TOP_UP_NOTE,
+    MONTHLY_PLAN, planOf, onPlan, everydayFunds, everydayTopUp, movedBy, TOP_UP_NOTE, PLAN_WEEKLY_FUNDS, MONTH_MOVE_NOTE,
     compute, monthSummary, settingsOf, jointAccount, interestFundIn, fundRef, accountTags, tagNote, withhold, annualTax, autoScale, scaleFor, walletTransfer, walletMonth, WALLET_TYPES, FEE_CATEGORY,
     tdOf, tdNote, tdMaturity, tdInterest, tdTermText,
     BILL_REPEATS, billsOf, billAud, billNext, billStatus, billExpense, billPaid, daysBetween,
