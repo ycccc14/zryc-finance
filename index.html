@@ -5,9 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="ZR &amp; YC">
-  <meta name="theme-color" content="#FFD84D">
+  <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <meta name="format-detection" content="telephone=no">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -768,7 +769,501 @@
   .wswatches button { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--card); box-shadow: 0 0 0 1px var(--line); cursor: pointer; color: #fff; font-size: 13px; text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
   .wswatches button[aria-pressed=true] { box-shadow: 0 0 0 2px var(--ink); }
   .wsteps { padding-left: 20px; margin: 6px 0 12px; display: grid; gap: 5px; }
+
+  /* ============================== iOS look ============================== */
+  /* Apple's grouped-list style: grey page, white cards with no borders or shadows, system colours,
+     segmented controls and frosted bars. Display only: every class and data-act above is unchanged. */
+  :root {
+    --bg: #F2F2F7;
+    --card: #FFFFFF;
+    --ink: #000000;
+    --ink-2: #3C3C43;
+    --muted: #6E6E73; /* Apple's secondary grey, still 5:1 on white */
+    --line: #E5E5EA;
+    --sep: rgba(60, 60, 67, .18);
+    --soft: #F2F2F7;
+    --fill: rgba(118, 118, 128, .12);
+    --band: #F2F2F7;
+    --band-ink: #000000;
+    --brand: #FFCC00;
+    --brand-deep: #F5B800;
+    --brand-ink: #1C1C1E;
+    --accent: #946200; /* yellow is unreadable as text on white: links use deep amber (5:1) */
+    --accent-ink: #1C1C1E;
+    --accent-soft: rgba(255, 204, 0, .2);
+    --spend: #000000;
+    --income: #248A3D;
+    --hero-1: #FFFFFF;
+    --hero-2: #FFFFFF;
+    --good: #248A3D;
+    --good-soft: rgba(52, 199, 89, .14);
+    --bad: #FF3B30;
+    --bad-soft: rgba(255, 59, 48, .12);
+    --warn: #C93400;
+    --warn-soft: rgba(255, 149, 0, .14);
+    --series-income: #34C759;
+    --series-spend: #F5B800;
+    --zr: #FF9500;
+    --yc: #AF52DE;
+    --radius: 14px;
+    --radius-sm: 10px;
+    --shadow: none;
+    --shadow-lg: 0 10px 40px rgba(0, 0, 0, .18);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI", "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000;
+      --card: #1C1C1E;
+      --ink: #FFFFFF;
+      --ink-2: #EBEBF5;
+      --muted: #98989F;
+      --line: #38383A;
+      --sep: rgba(84, 84, 88, .6);
+      --soft: #2C2C2E;
+      --fill: rgba(118, 118, 128, .24);
+      --band: #000000;
+      --band-ink: #FFFFFF;
+      --brand: #FFD60A;
+      --brand-deep: #FFD60A;
+      --brand-ink: #1C1C1E;
+      --accent: #FFD60A;
+      --accent-ink: #1C1C1E;
+      --accent-soft: rgba(255, 214, 10, .2);
+      --spend: #FFFFFF;
+      --income: #30D158;
+      --hero-1: #1C1C1E;
+      --hero-2: #1C1C1E;
+      --good: #30D158;
+      --good-soft: rgba(48, 209, 88, .18);
+      --bad: #FF453A;
+      --bad-soft: rgba(255, 69, 58, .18);
+      --warn: #FF9F0A;
+      --warn-soft: rgba(255, 159, 10, .18);
+      --zr: #FF9F0A;
+      --yc: #BF5AF2;
+      --shadow: none;
+    }
+  }
+  body { font-size: 17px; line-height: 1.3; letter-spacing: -.01em; }
+  h2 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
+  h3 { font-size: 17px; font-weight: 600; }
+  .small, .tx-sub { font-size: 15px; }
+
+  /* cards: plain white rounded blocks, like an inset grouped table */
+  .card, .acct-board, .fund { border: 0; box-shadow: none; border-radius: var(--radius); }
+  .card[style*="border:2px"] { border: 0 !important; } /* to-do cards: no yellow frame, the blue button says "act" */
+  .card-head { margin-bottom: 10px; }
+  .card-head h2 { font-size: 17px; font-weight: 600; letter-spacing: -.02em; }
+  .card-head .hint { font-size: 15px; }
+  .card.flush > .card-head { padding: 14px 16px 4px; }
+  .list-head { margin: 10px 4px -6px; }
+  .list-head h2 { font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+  .act-head h2 { font-size: clamp(16px, 4.6vw, 22px); }
+  .act-head .mini-tabs button { padding: 4px 7px; }
+
+  /* header: no coloured band; the tabs are an iOS segmented control */
+  .band { background: var(--bg); padding-bottom: 8px; border-radius: 0; }
+  .band + .view { margin-top: 0; }
+  .band-tabs, .scope-seg, .mini-tabs, .seg { background: var(--fill); border: 0; border-radius: 9px; padding: 2px; gap: 0; box-shadow: none; }
+  .band-tabs { max-width: 100%; }
+  .band-tabs button, .scope-seg button, .mini-tabs button, .seg button { border-radius: 7px; font-size: 14px; font-weight: 500; color: var(--ink); opacity: 1; min-height: 32px; padding: 4px 8px; }
+  .band-tabs button[aria-current=page], .scope-seg button[aria-pressed=true], .mini-tabs button[aria-pressed=true], .seg button[aria-pressed=true] {
+    background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 3px 8px rgba(0, 0, 0, .12), 0 3px 1px rgba(0, 0, 0, .04); }
+  @media (prefers-color-scheme: dark) {
+    .band-tabs, .scope-seg, .mini-tabs, .seg { background: var(--fill); }
+    .band-tabs button[aria-current=page], .scope-seg button[aria-pressed=true], .mini-tabs button[aria-pressed=true], .seg button[aria-pressed=true] { background: #636366; box-shadow: none; }
+  }
+  .scope-seg button { min-height: 36px; }
+  .scope-seg button[aria-pressed=false] { opacity: 1; }
+  .scope-seg button[aria-pressed=false] .av { filter: none; opacity: .85; }
+  .mini-tabs button { min-height: 36px; }
+  .band .icon-btn, .icon-btn, .sync-pill { background: var(--fill); border: 0; box-shadow: none; color: var(--accent); }
+  @media (prefers-color-scheme: dark) { .band .icon-btn, .sync-pill { background: var(--fill); } }
+  .icon-btn { width: 36px; height: 36px; }
+  .sync-pill { min-height: 36px; font-size: 15px; font-weight: 500; }
+  .search input { background: var(--fill); border-radius: 10px; }
+  @media (prefers-color-scheme: dark) { .search input { background: var(--fill); } }
+  @media (max-width: 959px) {
+    .scrolled .band-row { background: color-mix(in srgb, var(--bg) 78%, transparent); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);
+      box-shadow: 0 .5px 0 var(--sep); border-radius: 0; }
+  }
+
+  /* Home summary: one big number, thin progress bar, three figures under a hairline */
+  .summary { padding: 14px 16px 16px; }
+  .month-nav { background: none; border-radius: 999px; padding: 0; margin-left: -12px; }
+  .month-nav button { color: var(--accent); font-weight: 500; font-size: 22px; }
+  .mn-pill { font-size: 17px; font-weight: 600; padding: 6px 2px; }
+  .sum-hero { margin-top: 10px; }
+  .sum-k { font-size: 15px; font-weight: 400; color: var(--muted); }
+  .sum-k .muted { font-weight: 400; }
+  .scope { font-size: 15px; font-weight: 500; color: var(--ink-2); }
+  .sum-left { font-size: clamp(36px, 13cqi, 48px); font-weight: 700; letter-spacing: -.035em; }
+  .sum-hero .bar { height: 6px; margin-top: 12px; }
+  .bar, .stackbar { background: var(--fill); }
+  .sum-pace { font-size: 15px; color: var(--muted); }
+  .sum-pace strong { font-weight: 600; }
+  .sum-row { border-top: .5px solid var(--sep); }
+  .sum-row > div + div { border-left: .5px solid var(--sep); }
+  .sum-row .k { font-size: 13px; font-weight: 400; }
+  .sum-row .v { font-size: clamp(14px, 16cqi, 19px); font-weight: 600; }
+
+  /* buttons: capsules; primary is filled blue, the rest are tinted */
+  .btn { border: 0; background: var(--fill); color: var(--accent); font-weight: 600; border-radius: 999px; min-height: 44px; padding: 10px 18px; }
+  .btn.primary { background: var(--brand); color: var(--brand-ink); }
+  .btn.danger { color: var(--bad); }
+  .btn.link { background: none; font-weight: 400; }
+  @media (hover: hover) { .btn:hover { background: var(--fill); filter: brightness(.97); } .btn.primary:hover { background: var(--brand); filter: brightness(1.08); } }
+  .tag { border-radius: 6px; font-weight: 600; }
+  .ico { border-radius: 10px; }
+  .ico.round { border-radius: 50%; }
+
+  /* lists: hairline separators inset past the icon, like iOS table rows */
+  .tx { padding: 11px 16px; position: relative; }
+  .tx + .tx { border-top: 0; }
+  .tx + .tx::before { content: ''; position: absolute; top: 0; right: 0; left: 68px; height: .5px; background: var(--sep); }
+  .tx-title { font-weight: 400; }
+  .tx-sub { font-size: 14px; }
+  .tx-amt { font-weight: 500; }
+  .insight, .kv, .rank, .people-row, .pl-row, .log-row { border-color: var(--sep); border-width: .5px; }
+  .day-card { padding: 0 0 4px; }
+  .day-card .day { font-size: 15px; padding: 12px 16px 6px; }
+  .day-card .day .d { font-weight: 600; }
+  .day-card .day .d::before { display: none; }
+  .day-tot { font-size: 14px; font-weight: 400; }
+  .pill-k { border-radius: 5px; }
+  .pill-k.out { background: var(--bad-soft); color: var(--bad); }
+  .pill-k.in { background: var(--good-soft); color: var(--good); }
+  @media (prefers-color-scheme: dark) { .pill-k.out { background: var(--bad-soft); color: var(--bad); } .pill-k.in { background: var(--good-soft); color: var(--good); } }
+
+  /* accounts overview */
+  .acct-board { padding: 14px 16px; gap: 12px; }
+  .acct-total { font-size: 15px; font-weight: 400; padding: 0; }
+  .acct-total strong { font-size: 22px; font-weight: 700; }
+  .acct-chip { background: var(--soft); border-radius: 12px; padding: 10px 6px; }
+  .acct-chip .k { font-weight: 400; }
+  .acct-chip .v { font-weight: 600; }
+
+  /* bottom tab bar: frosted, blue when selected, no highlight chip */
+  .bottombar { background: color-mix(in srgb, var(--card) 80%, transparent); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-top: 0; box-shadow: 0 -.5px 0 var(--sep); }
+  @media (prefers-color-scheme: dark) { .bottombar { background: rgba(22, 22, 24, .8); } }
+  .bottombar button { font-size: 10px; font-weight: 500; color: #8E8E93; }
+  .bottombar button[aria-current=page] { color: var(--accent); }
+  .bottombar button[aria-current=page] svg.i { color: var(--accent); background: none; padding: 0; }
+  .bottombar svg.i { width: 26px; height: 26px; stroke-width: 1.8; }
+  .bottombar .fab { background: var(--brand); color: var(--brand-ink); }
+  .fab { width: 54px; height: 54px; top: -18px; border: 0; box-shadow: 0 4px 14px rgba(245, 184, 0, .4); }
+  @media (prefers-color-scheme: dark) { .fab { box-shadow: 0 4px 14px rgba(0, 0, 0, .6); } }
+  .fab svg.i { width: 26px; height: 26px; stroke-width: 2.4; }
+
+  /* sheets and fields */
+  .sheet { border-radius: 14px 14px 0 0; }
+  .sheet .grab { width: 36px; background: #C7C7CC; }
+  select, input, textarea { border: 0; background: var(--fill); border-radius: 10px; font-size: 17px; }
+  .field > span, .label-sm { font-size: 13px; font-weight: 400; color: var(--muted); text-transform: uppercase; letter-spacing: .02em; }
+  .notice { border: 0; border-radius: 12px; }
+  .toast { border-radius: 16px; }
+
+  /* ============================== Liquid Glass ============================== */
+  /* iOS 26-style glass: see-through, blurred surfaces with a bright top edge, over a soft warm backdrop
+     so there is something for the glass to show. Controls and bars are the clearest glass; cards are frostier. */
+  :root {
+    --glass: rgba(255, 255, 255, .5);
+    --glass-card: rgba(255, 255, 255, .66);
+    --glass-thumb: rgba(255, 255, 255, .92);
+    --glass-edge: rgba(255, 255, 255, .75);
+    --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, .55) 0%, rgba(255, 255, 255, .08) 45%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, .18) 100%);
+    --glass-hl: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 0 rgba(255, 255, 255, .35), inset 0 0 0 .5px rgba(255, 255, 255, .5);
+    --glass-drop: 0 8px 28px rgba(90, 70, 0, .10), 0 1px 3px rgba(0, 0, 0, .06);
+    --glass-blur: blur(22px) saturate(190%);
+    --fill: rgba(255, 255, 255, .45);
+    --sep: rgba(60, 60, 67, .14);
+    --soft: rgba(255, 255, 255, .55);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --glass: rgba(44, 44, 48, .5);
+      --glass-card: rgba(36, 36, 40, .62);
+      --glass-thumb: rgba(120, 120, 128, .55);
+      --glass-edge: rgba(255, 255, 255, .14);
+      --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, .14) 0%, rgba(255, 255, 255, .02) 45%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, .05) 100%);
+      --glass-hl: inset 0 1px 0 rgba(255, 255, 255, .2), inset 0 0 0 .5px rgba(255, 255, 255, .1);
+      --glass-drop: 0 8px 28px rgba(0, 0, 0, .45);
+      --fill: rgba(255, 255, 255, .08);
+      --sep: rgba(255, 255, 255, .1);
+      --soft: rgba(255, 255, 255, .06);
+    }
+  }
+  /* the backdrop: warm light pooling from the corners (fixed, so the glass shifts as you scroll) */
+  :root { --backdrop: radial-gradient(60% 45% at 8% 4%, rgba(255, 214, 10, .55), transparent 70%),
+                radial-gradient(55% 40% at 100% 30%, rgba(255, 159, 10, .28), transparent 70%),
+                radial-gradient(70% 45% at 20% 78%, rgba(255, 224, 102, .40), transparent 70%),
+                radial-gradient(50% 40% at 95% 100%, rgba(175, 82, 222, .14), transparent 70%), #F2F2F7; }
+  @media (prefers-color-scheme: dark) {
+    :root { --backdrop: radial-gradient(60% 45% at 8% 4%, rgba(255, 204, 0, .22), transparent 70%),
+                radial-gradient(55% 40% at 100% 30%, rgba(255, 149, 0, .14), transparent 70%),
+                radial-gradient(70% 45% at 20% 78%, rgba(255, 214, 10, .12), transparent 70%),
+                radial-gradient(50% 40% at 95% 100%, rgba(191, 90, 242, .14), transparent 70%), #000; }
+  }
+  body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--backdrop); }
+  html, body, .band { background: transparent; }
+  html { background: var(--bg); }
+
+  /* glass surfaces */
+  .card, .acct-board, .fund, .notice {
+    background: var(--glass-sheen), var(--glass-card); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+    box-shadow: var(--glass-hl), var(--glass-drop); border: 0; border-radius: 22px; }
+  .band-tabs, .scope-seg, .mini-tabs, .seg, .search input, .band .icon-btn, .icon-btn, .sync-pill, .btn:not(.link):not(.primary), .month-nav, .acct-chip {
+    background: var(--glass-sheen), var(--glass); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+    box-shadow: var(--glass-hl), 0 2px 8px rgba(60, 45, 0, .06); border: 0; }
+  .month-nav { box-shadow: none; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .band-tabs, .scope-seg, .mini-tabs, .seg { border-radius: 999px; padding: 3px; }
+  .band-tabs button, .scope-seg button, .mini-tabs button, .seg button { border-radius: 999px; }
+  .band-tabs button[aria-current=page], .scope-seg button[aria-pressed=true], .mini-tabs button[aria-pressed=true], .seg button[aria-pressed=true] {
+    background: var(--glass-sheen), var(--glass-thumb); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 2px 10px rgba(60, 45, 0, .14), 0 0 0 .5px rgba(0, 0, 0, .04); }
+  @media (prefers-color-scheme: dark) {
+    .band-tabs button[aria-current=page], .scope-seg button[aria-pressed=true], .mini-tabs button[aria-pressed=true], .seg button[aria-pressed=true] {
+      background: var(--glass-sheen), var(--glass-thumb); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 2px 10px rgba(0, 0, 0, .4); }
+  }
+  .search input { border-radius: 999px; }
+  .icon-btn, .band .icon-btn, .sync-pill { color: var(--ink); }
+  .acct-chip { border-radius: 16px; box-shadow: var(--glass-hl); }
+  .bar, .stackbar { background: rgba(120, 120, 128, .16); }
+  @media (prefers-color-scheme: dark) { .bar, .stackbar { background: rgba(120, 120, 128, .3); } }
+
+  /* yellow glass: primary buttons and the + */
+  .btn.primary, .bottombar .fab, .fab {
+    background: var(--glass-sheen), color-mix(in srgb, var(--brand) 88%, transparent); color: var(--brand-ink);
+    backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), inset 0 -2px 6px rgba(200, 130, 0, .25), 0 6px 18px rgba(245, 184, 0, .38); }
+  @media (prefers-color-scheme: dark) { .btn.primary, .bottombar .fab, .fab { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 6px 18px rgba(0, 0, 0, .5); } }
+  .btn:not(.link):not(.primary) { color: var(--ink); }
+  .btn.danger:not(.link) { color: var(--bad); }
+
+  /* tab bar: a floating glass capsule; the + sits inside it */
+  .bottombar { left: 14px; right: 14px; bottom: calc(8px + env(safe-area-inset-bottom)); padding: 6px; border-radius: 999px; align-items: center;
+    background: var(--glass-sheen), var(--glass); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+    box-shadow: var(--glass-hl), 0 10px 30px rgba(60, 45, 0, .16), 0 1px 3px rgba(0, 0, 0, .08); }
+  @media (prefers-color-scheme: dark) { .bottombar { background: var(--glass-sheen), rgba(30, 30, 34, .55); } }
+  .bottombar button { border-radius: 999px; padding: 6px 0 5px; color: var(--ink-2); }
+  .bottombar button[aria-current=page] { color: var(--ink); background: var(--glass-thumb); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 1px 6px rgba(60, 45, 0, .12); }
+  .bottombar button[aria-current=page] svg.i { color: var(--ink); }
+  @media (prefers-color-scheme: dark) { .bottombar button[aria-current=page] { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); } }
+  .bottombar svg.i { width: 24px; height: 24px; }
+  .bottombar .fab-slot { height: 50px; }
+  .fab { top: 50%; transform: translate(-50%, -50%); width: 50px; height: 50px; }
+  .main { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+
+  /* top row while scrolling: no bar, just blur fading out under the floating controls */
+  @media (max-width: 959px) {
+    .scrolled .band-row { background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 70%, transparent), transparent);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent); mask-image: linear-gradient(180deg, #000 70%, transparent); box-shadow: none; }
+  }
+  .sheet { background: var(--glass-sheen), color-mix(in srgb, var(--card) 86%, transparent); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+    border-radius: 28px 28px 0 0; box-shadow: var(--glass-hl), var(--shadow-lg); }
+  .modal { background: rgba(0, 0, 0, .25); }
+  /* messages ("Saved", errors): a frosted glass card, not a black pill */
+  .toast { background: var(--glass-sheen), rgba(255, 255, 255, .62); color: var(--ink); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+    box-shadow: var(--glass-hl), 0 10px 30px rgba(60, 45, 0, .16), 0 1px 3px rgba(0, 0, 0, .08); border-radius: 16px; padding: 12px 18px; font-weight: 600; text-align: center; width: max-content; max-width: min(340px, calc(100% - 48px));
+    transform: translate(-50%, 12px) scale(.96); transition: opacity .2s ease, transform .5s var(--spring, ease); }
+  .toast.show { transform: translate(-50%, 0) scale(1); }
+  .toast.error { background: var(--glass-sheen), color-mix(in srgb, var(--bad) 78%, transparent); color: #fff; }
+  @media (prefers-color-scheme: dark) { .toast { background: var(--glass-sheen), rgba(44, 44, 48, .62); } }
+  @media (prefers-reduced-transparency: reduce) { .toast { background: var(--card); backdrop-filter: none; -webkit-backdrop-filter: none; } .toast.error { background: var(--bad); } }
+  /* ---------- the other pages ---------- */
+  /* year and filter chips (2026-27 / 2025-26, categories): glass, the chosen one yellow */
+  .filter-chip { border: 0; color: var(--ink-2); font-weight: 600;
+    background: var(--glass-sheen), var(--glass); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+    box-shadow: var(--glass-hl), 0 2px 8px rgba(60, 45, 0, .06); transition: transform .55s var(--spring, ease), background-color .2s ease; }
+  .filter-chip[aria-pressed=true] { background: var(--glass-sheen), var(--brand); color: var(--brand-ink);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), 0 4px 12px rgba(245, 184, 0, .3); }
+  .filter-chip:active { transform: scale(.94); transition-duration: .12s; }
+  /* form: keypad, category, type and person choices are glass tiles without outlines */
+  .calc-screen { background: var(--glass-sheen), rgba(255, 255, 255, .5); box-shadow: var(--glass-hl); }
+  .calc-keys button, .cat-chip, .type-cards button, .who button, .stepper, .wtypes {
+    border: 0; background: var(--glass-sheen), rgba(255, 255, 255, .72); box-shadow: var(--glass-hl), 0 1px 4px rgba(60, 45, 0, .07); }
+  .stepper button { background: transparent; }
+  .calc-keys button.op { background: var(--glass-sheen), var(--accent-soft); color: var(--accent); }
+  .cat-chip[aria-pressed=true] { background: var(--glass-sheen), color-mix(in srgb, var(--c, var(--brand)) 16%, var(--card));
+    box-shadow: inset 0 0 0 2px var(--c, var(--brand)), 0 4px 12px color-mix(in srgb, var(--c, var(--brand)) 22%, transparent); }
+  .cat-chip.more { background: transparent; box-shadow: none; border: 1.5px dashed var(--sep); }
+  .who button[aria-pressed=true] { background: var(--glass-sheen), color-mix(in srgb, var(--pc, var(--brand)) 14%, var(--card));
+    box-shadow: inset 0 0 0 2px var(--pc, var(--brand)); }
+  .type-cards button[aria-pressed=true] { background: var(--glass-sheen), var(--accent-soft); box-shadow: inset 0 0 0 2px var(--brand); }
+  @media (prefers-color-scheme: dark) {
+    .calc-screen { background: var(--glass-sheen), rgba(255, 255, 255, .06); }
+    .calc-keys button, .cat-chip, .type-cards button, .who button, .stepper, .wtypes { background: var(--glass-sheen), rgba(255, 255, 255, .09); }
+  }
+  /* small figures on a summary card: a faint tile, not a bright block in dark mode */
+  .hero-stat { background: rgba(120, 120, 128, .08); }
+  @media (prefers-color-scheme: dark) { .hero-stat, .hero .acct-chip { background: rgba(255, 255, 255, .07); } }
+  /* the Save row fades into the sheet instead of sitting on a white block */
+  .sheet-actions { background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--card) 92%, transparent) 30%); }
+  /* lock screen: the same warm backdrop, a keypad of glass */
+  .lock { background: var(--backdrop); color: var(--ink); }
+  .lock-keys button { color: var(--ink); font-size: 30px; font-weight: 400;
+    background: var(--glass-sheen), var(--glass); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+    box-shadow: var(--glass-hl), 0 6px 18px rgba(60, 45, 0, .08); }
+  .lock-keys button.op { background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .lock-keys button:active { background: var(--glass-sheen), var(--glass-thumb); transform: scale(.92); }
+  .lock .btn.link { color: var(--accent); }
+  .lock .btn.lock-bio { background: var(--glass-sheen), var(--glass); color: var(--ink); box-shadow: var(--glass-hl); }
+  @media (prefers-color-scheme: dark) { .lock-keys button { background: var(--glass-sheen), var(--glass); } .lock-keys button:active { background: var(--glass-sheen), var(--glass-thumb); } }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .card, .acct-board, .fund, .notice, .bottombar, .sheet { background: var(--card); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  }
+
+  /* ============================== Motion ============================== */
+  /* Springy, like glass: a press squeezes and bounces back; the selected pill lifts like a lens while held.
+     The sliding pill, page entrance and rolling numbers are drawn by the motion script below. */
+  :root { --spring: cubic-bezier(.3, 1.35, .5, 1); }
+  .btn, .icon-btn, .sync-pill, .fab, .tx, .sum-hero, .acct-board, .acct-chip, .rank, .cat-chip, .who button, .calc-keys button, .lock-keys button,
+  .band-tabs button, .scope-seg button, .mini-tabs button, .seg button, .bottombar button {
+    transition: transform .55s var(--spring), background-color .2s ease, color .2s ease; }
+  .btn:active, .icon-btn:active, .sync-pill:active, .cat-chip:active, .who button:active, .calc-keys button:active, .lock-keys button:active { transform: scale(.94); transition-duration: .12s; }
+  .fab:active { transform: translate(-50%, -50%) scale(.9); transition-duration: .12s; }
+  .tx:active, .sum-hero:active, .acct-board:active, .rank:active { transform: scale(.985); transition-duration: .15s; }
+  .acct-chip:active { transform: scale(.95); transition-duration: .12s; }
+  /* the chosen option grows a little under the finger, as glass lifts into a lens */
+  :is(.band-tabs, .scope-seg, .mini-tabs, .seg) button:active, .bottombar button:active { transform: scale(1.08); transition-duration: .18s; }
+  /* the pill that slides between options */
+  .band-tabs, .scope-seg, .mini-tabs, .seg { position: relative; }
+  :is(.band-tabs, .scope-seg, .mini-tabs, .seg, .bottombar) > button { position: relative; z-index: 1; }
+  .bottombar .fab-slot { z-index: 2; }
+  .mo-thumb { position: absolute; z-index: 0; pointer-events: none; will-change: left, top, width, height, transform; }
+  .mo-hold { background: transparent !important; box-shadow: none !important; }
+  /* sheets spring up */
+  .sheet { animation: rise .5s var(--spring); }
+  @keyframes rise { from { transform: translateY(60px); opacity: .4; } to { transform: none; opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; }
+    .sheet { animation: none; }
+  }
 </style>
+<script>
+  /* ============================== Motion (display only) ============================== */
+  /* Watches what the app draws and animates the change: it never reads or writes data, and never handles a tap.
+     - the selected pill slides between options (tabs, Both/ZR/YC, All/ZR/YC/Shared, form switches, bottom bar)
+     - a new page's cards rise in one after another
+     - big amounts roll to their new value, budget bars grow to theirs */
+  (function () {
+    if (!window.MutationObserver || !Element.prototype.animate) return;
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var SPRING = 'cubic-bezier(.3, 1.35, .5, 1)';
+    var GROUPS = ['.band-tabs', '.scope-seg', '.mini-tabs', '.seg', '#nav-bottom'];
+    var NUMS = ['.sum-left', '.acct-total strong', '.sum-row .v', '.acct-chip .v', '.kpi4 .v', '.ring .v'];
+    var BARS = ['.sum-hero .bar > span', '.budget-box .bar > span', '.fund .bar > span'];
+    var pills = {}, nums = {}, bars = {}, lastPage = null;
+
+    function ours(rec) {
+      if (rec.target.closest && rec.target.closest('[data-mo]')) return true;
+      var nodes = [].slice.call(rec.addedNodes).concat([].slice.call(rec.removedNodes));
+      return nodes.length > 0 && nodes.every(function (n) { return n.nodeType === 1 && n.hasAttribute('data-mo'); });
+    }
+    function box(el, parent) {
+      var a = el.getBoundingClientRect(), b = parent.getBoundingClientRect();
+      return { x: a.left - b.left, y: a.top - b.top, w: a.width, h: a.height };
+    }
+
+    /* the selected pill: from where it was to where it is now, with a little stretch on the way */
+    function slidePills() {
+      GROUPS.forEach(function (sel) {
+        document.querySelectorAll(sel).forEach(function (group, i) {
+          var key = sel + i;
+          var on = group.querySelector(':scope > button[aria-current="page"], :scope > button[aria-pressed="true"]');
+          if (!on || !group.offsetParent && sel !== '#nav-bottom') { delete pills[key]; return; }
+          var now = box(on, group), was = pills[key];
+          pills[key] = now;
+          if (!was || (Math.abs(was.x - now.x) < 1 && Math.abs(was.y - now.y) < 1)) return;
+          var cs = getComputedStyle(on);
+          var thumb = document.createElement('div');
+          thumb.className = 'mo-thumb';
+          thumb.setAttribute('data-mo', '');
+          thumb.style.background = cs.background;
+          thumb.style.boxShadow = cs.boxShadow;
+          thumb.style.borderRadius = cs.borderRadius;
+          group.appendChild(thumb);
+          on.classList.add('mo-hold');
+          var px = function (r) { return { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }; };
+          var a = px(was), b = px(now);
+          a.transform = 'scale(1)'; b.transform = 'scale(1)';
+          var anim = thumb.animate([a, { offset: .45, transform: 'scale(1.06, 1.1)' }, b], { duration: 520, easing: SPRING });
+          var done = function () { thumb.remove(); on.classList.remove('mo-hold'); };
+          anim.onfinish = done; anim.oncancel = done;
+        });
+      });
+    }
+
+    /* a new page: its cards rise in, one after another */
+    function enterPage() {
+      var t = function (s) { var e = document.querySelector(s); return e ? e.textContent.trim() : ''; };
+      var page = t('#nav-bottom [aria-current="page"]') + '|' + t('.band-tabs [aria-current="page"]') + '|' + t('.band-title');
+      if (page === lastPage) return false;
+      var first = lastPage === null;
+      lastPage = page;
+      var view = document.getElementById('view');
+      if (!view || view.querySelector('.loading')) { lastPage = null; return false; }
+      [].slice.call(view.children, 0, 10).forEach(function (el, i) {
+        el.animate([{ opacity: 0, transform: 'translateY(18px) scale(.98)' }, { opacity: 1, transform: 'none' }],
+          { duration: 560, delay: (first ? 80 : 0) + i * 40, easing: SPRING, fill: 'backwards' });
+      });
+      return true;
+    }
+
+    /* amounts roll from the old figure to the new one ("$1,234.56", "−$42.00", "$17.8k"); the exact text is put back at the end */
+    var NUM = /^([^0-9]*?)([0-9][0-9,]*(?:\.[0-9]+)?)([^0-9]*)$/;
+    function rollNumbers() {
+      NUMS.forEach(function (sel) {
+        document.querySelectorAll(sel).forEach(function (el, i) {
+          var key = sel + i, text = el.textContent.trim(), was = nums[key];
+          nums[key] = text;
+          if (was === undefined || was === text || el.children.length) return;
+          var a = NUM.exec(was), b = NUM.exec(text);
+          if (!a || !b || a[1] !== b[1] || a[3] !== b[3]) return;
+          var from = parseFloat(a[2].split(',').join('')), to = parseFloat(b[2].split(',').join(''));
+          var dec = (b[2].split('.')[1] || '').length;
+          var fmt = function (v) { return b[1] + v.toLocaleString('en-AU', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + b[3]; };
+          var start = performance.now(), dur = 650;
+          el.setAttribute('data-mo', '');
+          (function step(now) {
+            var p = Math.min(1, (now - start) / dur), e = 1 - Math.pow(1 - p, 3);
+            if (!el.isConnected) return;
+            el.textContent = p < 1 ? fmt(from + (to - from) * e) : text;
+            if (p < 1) requestAnimationFrame(step); else el.removeAttribute('data-mo');
+          })(start);
+        });
+      });
+    }
+
+    /* budget bars grow from their old length to the new one (from empty on a new page) */
+    function growBars(fresh) {
+      BARS.forEach(function (sel) {
+        document.querySelectorAll(sel).forEach(function (el, i) {
+          var key = sel + i, w = el.style.getPropertyValue('--w').trim(), was = fresh ? '0%' : bars[key];
+          bars[key] = w;
+          if (!w || was === undefined || was === w) return;
+          el.animate([{ width: was }, { width: w }], { duration: 750, easing: SPRING });
+        });
+      });
+    }
+
+    function run() {
+      var fresh = enterPage();
+      slidePills();
+      rollNumbers();
+      growBars(fresh);
+    }
+    function start() {
+      new MutationObserver(function (recs) { if (!recs.every(ours)) run(); })
+        .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-current', 'aria-pressed'] });
+      run();
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  })();
+</script>
 
   <style>
     #pair { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 100; background: var(--bg); overflow-y: auto;
@@ -798,8 +1293,8 @@
   <div id="lock" class="lock" hidden></div>
   <div id="pair" hidden></div>
   <script src="vendor/chart.umd.js"></script>
-  <script src="engine.js?v=3066605f02"></script>
-  <script>window.__API__ = 'https://script.google.com/macros/s/AKfycbwCJHHo-c-g1w1cmaxhtk2mJoHPa9-KMviPK4LY1PrmuAXcLhm5J0kNenylmUy0bi5TTg/exec'; window.__BUILD__ = '3066605f02';</script>
-  <script src="boot.js?v=3066605f02"></script>
+  <script src="engine.js?v=cfcf5b40a3"></script>
+  <script>window.__API__ = 'https://script.google.com/macros/s/AKfycbwCJHHo-c-g1w1cmaxhtk2mJoHPa9-KMviPK4LY1PrmuAXcLhm5J0kNenylmUy0bi5TTg/exec'; window.__BUILD__ = 'cfcf5b40a3';</script>
+  <script src="boot.js?v=cfcf5b40a3"></script>
 </body>
 </html>
