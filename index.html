@@ -1097,6 +1097,9 @@
   @media (prefers-color-scheme: dark) {
     .calc-keys button, .cat-chip, .type-cards button, .who button, .stepper, .wtypes { background: var(--glass-sheen), rgba(255, 255, 255, .09); }
   }
+  /* Top categories: the name on one line, "95.4% · 3 expenses" on the next */
+  .rank .name { flex-direction: column; align-items: flex-start; gap: 1px; white-space: nowrap; overflow: hidden; }
+  .rank .name small { font-size: 13px; font-weight: 500; white-space: nowrap; }
   /* fund cards: the balance and its ringgit stay on one line each; the Overspent tag wraps under them */
   .fund .spread { flex-wrap: wrap; align-items: flex-start; row-gap: 6px; }
   .fund .spread > .stack { flex: 1 1 auto; }
@@ -1132,7 +1135,7 @@
   :root { --spring: cubic-bezier(.3, 1.35, .5, 1); }
   .btn, .icon-btn, .sync-pill, .fab, .tx, .sum-hero, .acct-board, .acct-chip, .rank, .cat-chip, .who button, .calc-keys button, .lock-keys button,
   .band-tabs button, .scope-seg button, .mini-tabs button, .seg button, .bottombar button {
-    transition: transform .55s var(--spring), background-color .2s ease, color .2s ease; }
+    transition: transform .45s var(--spring); }
   .btn:active, .icon-btn:active, .sync-pill:active, .cat-chip:active, .who button:active, .calc-keys button:active, .lock-keys button:active { transform: scale(.94); transition-duration: .12s; }
   .fab:active { transform: translate(-50%, -50%) scale(.9); transition-duration: .12s; }
   .tx:active, .sum-hero:active, .acct-board:active, .rank:active { transform: scale(.985); transition-duration: .15s; }
@@ -1143,8 +1146,8 @@
   .band-tabs, .scope-seg, .mini-tabs, .seg { position: relative; }
   :is(.band-tabs, .scope-seg, .mini-tabs, .seg, .bottombar) > button { position: relative; z-index: 1; }
   .bottombar .fab-slot { z-index: 2; }
-  .mo-thumb { position: absolute; z-index: 0; pointer-events: none; will-change: left, top, width, height, transform; }
-  .mo-hold { background: transparent !important; box-shadow: none !important; }
+  .mo-thumb { position: absolute; z-index: 0; pointer-events: none; will-change: transform; }
+  .mo-hold { background: transparent !important; box-shadow: none !important; transition: none !important; }
   /* sheets spring up */
   .sheet { animation: rise .5s var(--spring); }
   @keyframes rise { from { transform: translateY(60px); opacity: .4; } to { transform: none; opacity: 1; } }
@@ -1162,7 +1165,6 @@
   (function () {
     if (!window.MutationObserver || !Element.prototype.animate) return;
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    var SPRING = 'cubic-bezier(.3, 1.35, .5, 1)';
     var GROUPS = ['.band-tabs', '.scope-seg', '.mini-tabs', '.seg', '#nav-bottom'];
     /* only the two headline amounts roll, briefly; everything else just shows its new figure */
     var NUMS = ['.sum-left', '.acct-total strong'];
@@ -1194,17 +1196,16 @@
           var thumb = document.createElement('div');
           thumb.className = 'mo-thumb';
           thumb.setAttribute('data-mo', '');
-          thumb.style.background = cs.background;
-          thumb.style.boxShadow = cs.boxShadow;
-          thumb.style.borderRadius = cs.borderRadius;
+          thumb.style.cssText = 'left:' + now.x + 'px;top:' + now.y + 'px;width:' + now.w + 'px;height:' + now.h + 'px;transform-origin:0 0;' +
+            'background:' + cs.background + ';box-shadow:' + cs.boxShadow + ';border-radius:' + cs.borderRadius;
           group.appendChild(thumb);
           on.classList.add('mo-hold');
-          var px = function (r) { return { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }; };
-          var a = px(was), b = px(now);
-          a.transform = 'scale(1)'; b.transform = 'scale(1)';
-          var anim = thumb.animate([a, { offset: .45, transform: 'scale(1.06, 1.1)' }, b], { duration: 520, easing: SPRING });
-          var done = function () { thumb.remove(); on.classList.remove('mo-hold'); };
+          var from = 'translate(' + (was.x - now.x) + 'px,' + (was.y - now.y) + 'px) scale(' + (was.w / now.w) + ',' + (was.h / now.h) + ')';
+          var anim = thumb.animate([{ transform: from }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.25, .9, .3, 1)' });
+          var ended = false;
+          var done = function () { if (ended) return; ended = true; on.classList.remove('mo-hold'); thumb.remove(); };
           anim.onfinish = done; anim.oncancel = done;
+          setTimeout(done, 600);
         });
       });
     }
@@ -1314,8 +1315,8 @@
   <div id="lock" class="lock" hidden></div>
   <div id="pair" hidden></div>
   <script src="vendor/chart.umd.js"></script>
-  <script src="engine.js?v=22cfd86edf"></script>
-  <script>window.__API__ = 'https://script.google.com/macros/s/AKfycbwCJHHo-c-g1w1cmaxhtk2mJoHPa9-KMviPK4LY1PrmuAXcLhm5J0kNenylmUy0bi5TTg/exec'; window.__BUILD__ = '22cfd86edf';</script>
-  <script src="boot.js?v=22cfd86edf"></script>
+  <script src="engine.js?v=b468a67808"></script>
+  <script>window.__API__ = 'https://script.google.com/macros/s/AKfycbwCJHHo-c-g1w1cmaxhtk2mJoHPa9-KMviPK4LY1PrmuAXcLhm5J0kNenylmUy0bi5TTg/exec'; window.__BUILD__ = 'b468a67808';</script>
+  <script src="boot.js?v=b468a67808"></script>
 </body>
 </html>
