@@ -345,6 +345,7 @@
     const warnings = M.warnings.length
       ? `<div class="notice"><strong>⚠️ Check your settings</strong><ul>${M.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>` : '';
     $view.innerHTML = warnings + accountFixNotice() + goalSaverNotice() + visaNotice() + planNotice() + v[3]();
+    if (state.hist) renderHist();
     const hooks = state.after;
     state.after = [];
     hooks.forEach(fn => fn());
@@ -652,7 +653,7 @@
 
   function fundCard(F, name, tap) {
     const over = F.balance < -0.004;
-    return `<div class="fund${over ? ' over' : ''}"${tap ? ` role="button" tabindex="0" data-act="fund-hist" data-key="${esc(name)}" aria-expanded="${state.fundHist === name}"` : ''}>
+    return `<div class="fund${over ? ' over' : ''}"${tap ? ` role="button" tabindex="0" data-act="fund-hist" data-key="${esc(name)}" aria-haspopup="dialog" aria-label="${esc(name)}: see its entries"` : ''}>
       <div class="top">${tile(fIcon(name), fColour(name))}<div class="stack" style="gap:0;min-width:0"><span class="name">${esc(name)}</span><span class="acct">${esc(fundOf(name).account)}</span></div></div>
       <div class="spread"><div class="stack" style="gap:0;min-width:0"><span class="bal${neg(F.balance)}">${money(F.balance)}</span><span class="myr">${myr(F.balance * state.M.general.exchangeRate)}</span></div>${over ? '<span class="tag bad">⚠ Overspent</span>' : ''}</div>
       <div class="bar${F.usedPct > 1 ? ' over' : ''}" role="img" aria-label="${pctf(F.usedPct)} used"><span style="--w:${(clamp01(F.usedPct) * 100).toFixed(1)}%;--c:${fColour(name)}"></span></div>
@@ -1530,17 +1531,66 @@
   }
 
   /** An account's or fund's entries, newest first, each with the balance after it. Tap one to open it. */
-  function historyHtml(items, title) {
+  function historyHtml(items) {
     const asc = items.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     let run = 0;
     const rows = asc.map(i => { run += i.amount; return Object.assign({}, i, { after: run }); }).reverse();
     const shown = state.histMore ? rows : rows.slice(0, 30);
     const who = p => (state.person === 'All' && p ? ' · ' + (p === 'Shared' ? 'Shared' : esc(pName(p))) : '');
-    return `<div id="hist-open" class="hist"><div class="day"><span>${esc(title)}</span><span>${rows.length} entr${rows.length === 1 ? 'y' : 'ies'} · tap to open</span></div>
+    return `<div id="hist-open" class="hist">
       ${shown.length ? shown.map(i => `<div class="tx" role="button" tabindex="0" data-act="edit" data-kind="${esc(i.kind)}" data-id="${esc(i.id)}">
-        <div class="tx-main"><span class="tx-title">${esc(i.what)}</span><span class="tx-sub">${dayLabel(i.date)}${who(i.person)}</span></div>
+        <div class="tx-main"><span class="tx-title">${esc(i.what)}</span><span class="tx-sub">${dayLabel(i.date)}${i.kind === 'income' && i.note ? ' · ' + esc(i.note) : who(i.person)}</span></div>
         <div class="tx-amt"><span class="${i.amount > 0 ? 'pos' : ''}">${i.amount > 0 ? '+' : '−'}${money(Math.abs(i.amount))}</span><small>${money(i.after)}</small></div></div>`).join('') : empty('🧾', 'Nothing here yet.')}
       ${rows.length > shown.length ? `<button class="btn link" data-act="hist-more">Show all ${rows.length}</button>` : ''}</div>`;
+  }
+
+  /**
+   * Tap an account (Accounts page) or a fund (Funds page): a sheet over the page with only its entries.
+   * state.hist = { type: 'account' | 'fund', key }. Redrawn with the page, so new data shows straight away.
+   */
+  function openHist(type, key) {
+    state.hist = { type, key };
+    state.histMore = false;
+    renderHist();
+  }
+  function closeHist() {
+    state.hist = null;
+    const o = document.getElementById('hist-sheet');
+    if (o) { o.hidden = true; o.innerHTML = ''; }
+    if (!state.form) document.body.style.overflow = '';
+  }
+  function renderHist() {
+    const h = state.hist;
+    if (!h || !state.M) return;
+    const M = state.M;
+    const sel = state.person;
+    let o = document.getElementById('hist-sheet');
+    if (!o) { o = document.createElement('div'); o.id = 'hist-sheet'; o.className = 'modal'; document.body.appendChild(o); }
+    let head, balance, items;
+    if (h.type === 'account') {
+      const A = M.ledgers[sel] && M.ledgers[sel][h.key];
+      if (!A) { closeHist(); return; }
+      balance = A.balance;
+      items = A.items || [];
+      head = `${tile(aIcon(h.key), aColour(h.key))}<span class="stack" style="gap:0;min-width:0"><h2>${esc(h.key)}</h2><span class="muted small">Bank account · ${heldIn(h.key).map(f => esc(f)).join(' · ')}</span></span>`;
+    } else {
+      const F = M.balances[sel] && M.balances[sel].funds[h.key];
+      if (!F) { closeHist(); return; }
+      balance = F.balance;
+      items = fundItems(h.key);
+      head = `${tile(fIcon(h.key), fColour(h.key))}<span class="stack" style="gap:0;min-width:0"><h2>${esc(h.key)}</h2><span class="muted small">Fund · kept in ${esc((fundOf(h.key) || {}).account || '')}</span></span>`;
+    }
+    const wasOpen = !o.hidden && !!o.querySelector('.sheet'); // redrawn while open: no slide-up again, same scroll
+    const keepScroll = wasOpen ? o.querySelector('.sheet').scrollTop : 0;
+    o.innerHTML = `<div class="sheet hist-sheet${wasOpen ? ' still' : ''}" role="dialog" aria-modal="true" aria-label="${esc(h.key)}: entries"><div class="grab"></div>
+      <div class="spread" style="flex-wrap:nowrap"><span class="row" style="flex-wrap:nowrap;min-width:0">${head}</span>
+        <button type="button" class="icon-btn" data-act="hist-close" aria-label="Close" style="flex:none">${ico('close', 18)}</button></div>
+      <div class="hist-bal${neg(balance)}">${money(balance)}</div>
+      <div class="muted small">${sel === 'All' ? 'Both of you' : esc(pName(sel))} · ${items.length} entr${items.length === 1 ? 'y' : 'ies'} · tap one to open it</div>
+      ${historyHtml(items)}</div>`;
+    o.hidden = false;
+    o.querySelector('.sheet').scrollTop = keepScroll;
+    document.body.style.overflow = 'hidden';
   }
 
   function viewBalances() {
@@ -1552,7 +1602,7 @@
     return `
       <div class="section-title"><h1>Funds</h1>${addBtn('adjustments', 'Adjustment')}</div>
       <p class="muted small" style="margin:0">Funds are your budget: what the money is for. Balance = allocated from income (pay and other income) − expenses ± adjustments + bank interest, counted from ${fmtDate(M.general.startDate)}. Tap a fund to see its entries.</p>
-      <div class="funds">${M.fundNames.map(f => fundCard(B.funds[f], f, true) + (state.fundHist === f ? `<section class="card flush fund-hist">${historyHtml(fundItems(f), fIcon(f) + ' ' + f + ' · history')}</section>` : '')).join('')}</div>
+      <div class="funds">${M.fundNames.map(f => fundCard(B.funds[f], f, true)).join('')}</div>
       ${keys.map(balanceTable).join('')}
       <section class="card flush"><div class="card-head"><h2>Adjustments</h2><span class="hint">Transfers, extra pay, opening balances, fixes</span></div>
         ${adj.length ? txRows(adj) : empty('🔁', 'No adjustments yet.', addBtn('adjustments', 'Add adjustment'))}</section>`;
@@ -1579,20 +1629,18 @@
     const cards = accts.map(a => {
       const A = L[a];
       const split = sel === 'All' ? `<div class="row">${M.codes.map(c => `<span class="chip">${avatar(c)}${money(M.ledgers[c][a].balance)}</span>`).join('')}</div>` : '';
-      const open = state.acctHist === a;
       return `<section class="card">
-        <div class="acct-tap" role="button" tabindex="0" data-act="acct-hist" data-key="${esc(a)}" aria-expanded="${open}">
+        <div class="acct-tap" role="button" tabindex="0" data-act="acct-hist" data-key="${esc(a)}" aria-haspopup="dialog" aria-label="${esc(a)}: see its entries">
         <div class="card-head"><span class="row" style="flex-wrap:nowrap;min-width:0">${tile(aIcon(a), aColour(a))}<span class="stack" style="gap:0;min-width:0"><h2>${esc(a)}</h2>
           <span class="muted small">${heldIn(a).map(f => esc(fIcon(f)) + ' ' + esc(f) + (heldIn(a).length > fundsIn(a).length ? ' ' + money(A.byFund[f] || 0) : '')).join(' · ')}</span></span></span>
-          <span class="hint">${open ? 'Hide' : 'History'} ${open ? '▴' : '▾'}</span></div>
+</div>
         <div style="font-size:28px;font-weight:800;letter-spacing:-.02em" class="${neg(A.balance).trim()}">${money(A.balance)}</div>
         <div class="muted small">${myr(A.balanceMYR)}</div></div>
         <div class="stats" style="margin:12px 0">${stat('Money in', money(A.in), 'pay ' + money(A.allocated) + (A.transferIn ? ' · transfers ' + money(A.transferIn) : '') + (A.added ? ' · added ' + money(A.added) : ''))}
           ${stat('Money out', money(A.out), 'spent ' + money(A.spent) + (A.transferOut ? ' · transfers ' + money(A.transferOut) : '') + (A.deducted ? ' · taken ' + money(A.deducted) : ''))}</div>
         ${split}
         <div class="row" style="margin-top:12px"><button class="btn" data-act="acct-transfer" data-key="${esc(a)}">🏦 Transfer</button>
-          <button class="btn" data-act="acct-open" data-key="${esc(a)}">➕ Add money / opening balance</button></div>
-        ${open ? historyHtml(A.items || [], aIcon(a) + ' ' + a + ' · history') : ''}</section>`;
+          <button class="btn" data-act="acct-open" data-key="${esc(a)}">➕ Add money / opening balance</button></div></section>`;
     }).join('');
 
     // Running balance over time, one line per account.
@@ -4450,6 +4498,7 @@
     const el = e.target.closest('[data-act]');
     if (!el) {
       if (e.target.id === 'modal') closeModal();
+      if (e.target.id === 'hist-sheet') closeHist();
       return;
     }
     const act = el.dataset.act;
@@ -4780,12 +4829,9 @@
       store.set('person', key);
       renderKeepingPlace();
     } else if (act === 'acct-hist' || act === 'fund-hist') {
-      const k = act === 'acct-hist' ? 'acctHist' : 'fundHist';
-      state[k] = state[k] === key ? '' : key;
-      state.histMore = false;
-      renderKeepingPlace();
-      if (state[k]) setTimeout(() => { const h = document.getElementById('hist-open'); if (h) h.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 40);
-    } else if (act === 'hist-more') { state.histMore = true; renderKeepingPlace(); }
+      openHist(act === 'acct-hist' ? 'account' : 'fund', key);
+    } else if (act === 'hist-close') closeHist();
+    else if (act === 'hist-more') { state.histMore = true; renderHist(); }
     else if (act === 'cat') { state.cat = key; renderKeepingPlace(); }
     else if (act === 'fy') { state.fy = key; renderKeepingPlace(); }
     else if (act === 'acct-transfer' || act === 'acct-open') {
@@ -4810,7 +4856,7 @@
       else if (state.view === 'wallet' && state.M.viewer && (state.person === 'All' || state.person === state.M.viewer)) walletTransferForm(state.walletId);
       else openForm(defaultKind());
     }
-    else if (act === 'edit') editEntry(el.dataset.kind, el.dataset.id);
+    else if (act === 'edit') { if (state.hist) closeHist(); editEntry(el.dataset.kind, el.dataset.id); }
     else if (act === 'form-kind') { readForm(); openForm(key, newRecord(key, { date: state.form.rec.date })); state.form.isNew = true; renderForm(); }
     else if (act === 'form-person') {
       readForm();
@@ -4911,6 +4957,7 @@
       if (k) { e.preventDefault(); calcKey(k); return; }
     }
     if (e.key === 'Escape' && !$('#modal').hidden) closeModal();
+    else if (e.key === 'Escape' && state.hist) closeHist();
     // Enter / space on list rows acts like a tap.
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"][data-act]')) { e.preventDefault(); e.target.click(); }
   });

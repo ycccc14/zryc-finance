@@ -951,7 +951,7 @@ function TrackerEngine() {
         moved[a] = cents[a];
       });
       const it = { date: T, kind: 'income', id: r.id, person: r.person };
-      itemBoth(r.person, { [payIn]: -tos.reduce((s, a) => s + moved[a], 0) }, Object.assign({ what: 'Moved ' + who + '’s ' + dmy(r.date) + ' pay to ' + tos.join(', ') }, it));
+      itemBoth(r.person, { [payIn]: -tos.reduce((s, a) => s + moved[a], 0) }, Object.assign({ what: 'Moved to savings', note: who + '’s ' + dmy(r.date) + ' pay → ' + tos.join(', ') }, it));
       tos.forEach(a => itemBoth(r.person, { [a]: moved[a] }, Object.assign({ what: 'From ' + who + '’s ' + dmy(r.date) + ' pay' }, it)));
     });
     expenses.forEach(r => {
