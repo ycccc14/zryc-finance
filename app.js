@@ -650,9 +650,9 @@
     return `<div class="tx-list">${html}</div>`;
   }
 
-  function fundCard(F, name) {
+  function fundCard(F, name, tap) {
     const over = F.balance < -0.004;
-    return `<div class="fund${over ? ' over' : ''}">
+    return `<div class="fund${over ? ' over' : ''}"${tap ? ` role="button" tabindex="0" data-act="fund-hist" data-key="${esc(name)}" aria-expanded="${state.fundHist === name}"` : ''}>
       <div class="top">${tile(fIcon(name), fColour(name))}<div class="stack" style="gap:0;min-width:0"><span class="name">${esc(name)}</span><span class="acct">${esc(fundOf(name).account)}</span></div></div>
       <div class="spread"><div class="stack" style="gap:0;min-width:0"><span class="bal${neg(F.balance)}">${money(F.balance)}</span><span class="myr">${myr(F.balance * state.M.general.exchangeRate)}</span></div>${over ? '<span class="tag bad">⚠ Overspent</span>' : ''}</div>
       <div class="bar${F.usedPct > 1 ? ' over' : ''}" role="img" aria-label="${pctf(F.usedPct)} used"><span style="--w:${(clamp01(F.usedPct) * 100).toFixed(1)}%;--c:${fColour(name)}"></span></div>
@@ -1507,6 +1507,42 @@
       <details class="more" open><summary>Monthly breakdown of fund balances</summary>${table(head, body, '', { pivot: true })}</details></section>`;
   }
 
+  /**
+   * A fund's entries for the person picked at the top (both: everyone's), the same ones its balance counts:
+   * pay shares, spending, adjustments in and out, interest. { date, amount (+/−), kind, id, what, person }.
+   */
+  function fundItems(f) {
+    const M = state.M;
+    const sel = state.person;
+    const start = M.general.startDate;
+    const mine = p => sel === 'All' || p === sel;
+    const shareOf = sh => (sel === 'All' ? sumOf(Object.keys(sh), c => sh[c]) : sh[sel] || 0);
+    const items = [];
+    M.income.filter(r => r.date >= start && mine(r.person) && Math.abs(r.alloc[f] || 0) > 0.004)
+      .forEach(r => items.push({ date: r.date, amount: r.alloc[f], kind: 'income', id: r.id, person: r.person, what: (r.isPay ? 'Pay' : r.note || 'Income') + ' · ' + pName(r.person) }));
+    M.expenses.filter(r => r.date >= start && r.fund === f && shareOf(r.shares) > 0.004)
+      .forEach(r => items.push({ date: r.date, amount: -shareOf(r.shares), kind: 'expenses', id: r.id, person: r.person, what: r.description || r.category }));
+    M.adjustments.filter(r => r.date >= start && mine(r.person) && r.fromFund !== r.toFund && (r.fromFund === f || r.toFund === f) && r.amount > 0.004)
+      .forEach(r => items.push({ date: r.date, amount: r.toFund === f ? r.amount : -r.amount, kind: 'adjustments', id: r.id, person: r.person, what: r.note || 'Adjustment' }));
+    M.interest.filter(r => r.date >= start && !r.wallet && r.fund === f && shareOf(r.shares) > 0.004)
+      .forEach(r => items.push({ date: r.date, amount: shareOf(r.shares), kind: 'interest', id: r.id, person: r.person, what: 'Interest' + (r.note ? ' · ' + r.note : '') }));
+    return items;
+  }
+
+  /** An account's or fund's entries, newest first, each with the balance after it. Tap one to open it. */
+  function historyHtml(items, title) {
+    const asc = items.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    let run = 0;
+    const rows = asc.map(i => { run += i.amount; return Object.assign({}, i, { after: run }); }).reverse();
+    const shown = state.histMore ? rows : rows.slice(0, 30);
+    const who = p => (state.person === 'All' && p ? ' · ' + (p === 'Shared' ? 'Shared' : esc(pName(p))) : '');
+    return `<div id="hist-open" class="hist"><div class="day"><span>${esc(title)}</span><span>${rows.length} entr${rows.length === 1 ? 'y' : 'ies'} · tap to open</span></div>
+      ${shown.length ? shown.map(i => `<div class="tx" role="button" tabindex="0" data-act="edit" data-kind="${esc(i.kind)}" data-id="${esc(i.id)}">
+        <div class="tx-main"><span class="tx-title">${esc(i.what)}</span><span class="tx-sub">${dayLabel(i.date)}${who(i.person)}</span></div>
+        <div class="tx-amt"><span class="${i.amount > 0 ? 'pos' : ''}">${i.amount > 0 ? '+' : '−'}${money(Math.abs(i.amount))}</span><small>${money(i.after)}</small></div></div>`).join('') : empty('🧾', 'Nothing here yet.')}
+      ${rows.length > shown.length ? `<button class="btn link" data-act="hist-more">Show all ${rows.length}</button>` : ''}</div>`;
+  }
+
   function viewBalances() {
     const M = state.M;
     const sel = state.person;
@@ -1515,8 +1551,8 @@
     const adj = activity({ adjustments: true });
     return `
       <div class="section-title"><h1>Funds</h1>${addBtn('adjustments', 'Adjustment')}</div>
-      <p class="muted small" style="margin:0">Balance = allocated from income (pay and other income) − expenses ± adjustments + bank interest, counted from ${fmtDate(M.general.startDate)}.</p>
-      <div class="funds">${M.fundNames.map(f => fundCard(B.funds[f], f)).join('')}</div>
+      <p class="muted small" style="margin:0">Funds are your budget: what the money is for. Balance = allocated from income (pay and other income) − expenses ± adjustments + bank interest, counted from ${fmtDate(M.general.startDate)}. Tap a fund to see its entries.</p>
+      <div class="funds">${M.fundNames.map(f => fundCard(B.funds[f], f, true) + (state.fundHist === f ? `<section class="card flush fund-hist">${historyHtml(fundItems(f), fIcon(f) + ' ' + f + ' · history')}</section>` : '')).join('')}</div>
       ${keys.map(balanceTable).join('')}
       <section class="card flush"><div class="card-head"><h2>Adjustments</h2><span class="hint">Transfers, extra pay, opening balances, fixes</span></div>
         ${adj.length ? txRows(adj) : empty('🔁', 'No adjustments yet.', addBtn('adjustments', 'Add adjustment'))}</section>`;
@@ -1543,16 +1579,20 @@
     const cards = accts.map(a => {
       const A = L[a];
       const split = sel === 'All' ? `<div class="row">${M.codes.map(c => `<span class="chip">${avatar(c)}${money(M.ledgers[c][a].balance)}</span>`).join('')}</div>` : '';
+      const open = state.acctHist === a;
       return `<section class="card">
+        <div class="acct-tap" role="button" tabindex="0" data-act="acct-hist" data-key="${esc(a)}" aria-expanded="${open}">
         <div class="card-head"><span class="row" style="flex-wrap:nowrap;min-width:0">${tile(aIcon(a), aColour(a))}<span class="stack" style="gap:0;min-width:0"><h2>${esc(a)}</h2>
-          <span class="muted small">${heldIn(a).map(f => esc(fIcon(f)) + ' ' + esc(f) + (heldIn(a).length > fundsIn(a).length ? ' ' + money(A.byFund[f] || 0) : '')).join(' · ')}</span></span></span></div>
+          <span class="muted small">${heldIn(a).map(f => esc(fIcon(f)) + ' ' + esc(f) + (heldIn(a).length > fundsIn(a).length ? ' ' + money(A.byFund[f] || 0) : '')).join(' · ')}</span></span></span>
+          <span class="hint">${open ? 'Hide' : 'History'} ${open ? '▴' : '▾'}</span></div>
         <div style="font-size:28px;font-weight:800;letter-spacing:-.02em" class="${neg(A.balance).trim()}">${money(A.balance)}</div>
-        <div class="muted small">${myr(A.balanceMYR)}</div>
+        <div class="muted small">${myr(A.balanceMYR)}</div></div>
         <div class="stats" style="margin:12px 0">${stat('Money in', money(A.in), 'pay ' + money(A.allocated) + (A.transferIn ? ' · transfers ' + money(A.transferIn) : '') + (A.added ? ' · added ' + money(A.added) : ''))}
           ${stat('Money out', money(A.out), 'spent ' + money(A.spent) + (A.transferOut ? ' · transfers ' + money(A.transferOut) : '') + (A.deducted ? ' · taken ' + money(A.deducted) : ''))}</div>
         ${split}
         <div class="row" style="margin-top:12px"><button class="btn" data-act="acct-transfer" data-key="${esc(a)}">🏦 Transfer</button>
-          <button class="btn" data-act="acct-open" data-key="${esc(a)}">➕ Add money / opening balance</button></div></section>`;
+          <button class="btn" data-act="acct-open" data-key="${esc(a)}">➕ Add money / opening balance</button></div>
+        ${open ? historyHtml(A.items || [], aIcon(a) + ' ' + a + ' · history') : ''}</section>`;
     }).join('');
 
     // Running balance over time, one line per account.
@@ -1596,7 +1636,7 @@
       <section class="card"><div class="card-head"><h2>Balance</h2><span class="hint">${shown.length ? fmtMonth(shown[0]) + ' – ' + fmtMonth(shown[shown.length - 1]) : ''}</span></div>
         ${shown.length ? `<div class="chart-box"><canvas id="ch-accounts" role="img" aria-label="Running balance of each bank account by month"></canvas></div>` : empty('🏦', 'No activity yet.')}
         ${accts.map((a, i) => ledger(a, i === 0)).join('')}
-        <p class="muted small">Pay is split into the accounts by the fund mapping (Settings → Funds). Balances count from ${fmtDate(M.general.startDate)}; add an opening balance for money that was already in an account.</p></section>
+        <p class="muted small">Accounts show the real money in each bank account. On the monthly plan a pay lands in the ${esc((fundOf('Living Expenses') || {}).account || 'Everyday Account')} and moves to the other accounts when you tap ✅ Done on Move to savings; the Everyday top-up moves the month’s budget in from ${esc((E.planOf(M.codes[0]) || {}).payAccount || 'Self Saving')}. Other pays go straight into each fund’s account (Settings → Funds). Balances count from ${fmtDate(M.general.startDate)}; add an opening balance for money that was already in an account. Tap an account to see its entries.</p></section>
       <section class="card flush"><div class="card-head"><h2>Transfers &amp; opening balances</h2><span class="hint">Tap to edit</span></div>
         ${moves.length ? txRows(moves) : empty('🔁', 'No account transfers yet.')}</section>`;
   }
@@ -4617,7 +4657,8 @@
       const a = (state.topUpAns || {})[key + '-' + m] || {};
       const e = E.topUpEntries(t, a.actual);
       const msg = '✓ ' + pName(key) + '’s ' + monthLong(m) + ' budget: ' + money(t.budget - t.spent) + ' in the Everyday Account';
-      if (Math.abs(e.keep) < 0.005 && Math.abs(e.missing) < 0.005 && e.held < 0.005) { store.set('topup-' + key + '-' + m, '1'); renderKeepingPlace(); toast(msg); return; }
+      // Nothing to record only when nothing moved and nothing changes in the book.
+      if (Math.abs(e.keep) < 0.005 && Math.abs(e.missing) < 0.005 && e.held < 0.005 && Math.abs(e.topUp) < 0.005) { store.set('topup-' + key + '-' + m, '1'); renderKeepingPlace(); toast(msg); return; }
       const living = t.funds[0];
       const savings = (state.M.funds.find(f => f.account === t.payAccount && /^savings?$/i.test(f.name)) || state.M.funds.find(f => f.account === t.payAccount) || {}).name || 'Savings';
       const moved = (e.topUp >= 0 ? 'moved $' + e.topUp.toFixed(2) + ' from ' + t.payAccount : 'moved $' + (-e.topUp).toFixed(2) + ' back to ' + t.payAccount)
@@ -4629,8 +4670,8 @@
       if (e.missing < -0.004) adj('', living, -e.missing, E.TOP_UP_NOTE + ' ' + monthLong(m) + ': more in the account than recorded');
       if (e.keep > 0.004) adj(living, savings, e.keep, E.TOP_UP_NOTE + ' ' + monthLong(m) + ': ' + moved + ', left over kept as Savings');
       if (e.keep < -0.004) adj(savings, living, -e.keep, E.TOP_UP_NOTE + ' ' + monthLong(m) + ': ' + moved + ', budget topped up from Savings');
-      // Budget kept in Self Saving needs an entry that says so, even when nothing else changes in the book ($0).
-      if (e.held > 0.004 && !items.some(it => it.record.note.indexOf(moved) >= 0)) adj(savings, living, 0, E.TOP_UP_NOTE + ' ' + monthLong(m) + ': ' + moved);
+      // The bank accounts follow the move, and budget kept in Self Saving needs saying: a $0 entry when no other one says it.
+      if ((e.held > 0.004 || Math.abs(e.topUp) > 0.004) && !items.some(it => it.record.note.indexOf(moved) >= 0)) adj(savings, living, 0, E.TOP_UP_NOTE + ' ' + monthLong(m) + ': ' + moved);
       if (items.length === 1) persist('adjustments', items[0].record, true, msg);
       else persistBundle(items, msg);
     } else if (act === 'topup-rest') {
@@ -4738,7 +4779,14 @@
       state.person = key;
       store.set('person', key);
       renderKeepingPlace();
-    } else if (act === 'cat') { state.cat = key; renderKeepingPlace(); }
+    } else if (act === 'acct-hist' || act === 'fund-hist') {
+      const k = act === 'acct-hist' ? 'acctHist' : 'fundHist';
+      state[k] = state[k] === key ? '' : key;
+      state.histMore = false;
+      renderKeepingPlace();
+      if (state[k]) setTimeout(() => { const h = document.getElementById('hist-open'); if (h) h.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 40);
+    } else if (act === 'hist-more') { state.histMore = true; renderKeepingPlace(); }
+    else if (act === 'cat') { state.cat = key; renderKeepingPlace(); }
     else if (act === 'fy') { state.fy = key; renderKeepingPlace(); }
     else if (act === 'acct-transfer' || act === 'acct-open') {
       const M = state.M;

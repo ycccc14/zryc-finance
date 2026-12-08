@@ -880,16 +880,138 @@ function TrackerEngine() {
       if (L.months[month]) L.months[month][flow] += v;
       if (fund) L.byFund[fund] = (L.byFund[fund] || 0) + (OUT_FLOWS.indexOf(flow) >= 0 ? -v : v);
     };
+    // Each account's history (tap an account): { date, amount (+ in / − out), kind + id of the entry it came from, what }.
+    keys.forEach(k => accountNames.forEach(a => { ledgers[k][a].items = []; }));
+    const item = (k, account, amount, it) => {
+      const L = ledgers[k] && ledgers[k][account];
+      if (L && Math.abs(amount) > 0.004) L.items.push(Object.assign({ amount: round2(amount) }, it));
+    };
+    /** An entry's amounts per account: for the person (their share) and for both of us (the whole). */
+    const itemBoth = (person, perAccount, it) => Object.keys(perAccount).forEach(a => {
+      item(person, a, perAccount[a], it);
+      item(ALL, a, perAccount[a], it);
+    });
+
+    // Bank accounts follow the real money; the funds above are the budget (what the money is for).
+    // Monthly plan: a pay lands in the Everyday Account (payIn) and leaves it when its transfer is marked done: the
+    // weekly accounts' shares (GoalSaver, Visa GoalSaver) to them, everything else to the plan's pay account
+    // (Self Saving). The month's Shared Saving shares leave Self Saving with the $0 "Monthly savings transfer" entry,
+    // and the Everyday top-ups move what their notes say between Self Saving and the Everyday Account.
+    const payIn = fundAccount['Living Expenses'] || (S.funds[0] || {}).account || '';
+    const weeklyAccounts = accountNames.filter(a => fundNames.some(f => fundAccount[f] === a && PLAN_WEEKLY_FUNDS.indexOf(f) >= 0));
+    const physical = r => onPlan(r) && !!payIn && !!ledgers[ALL][payIn] && !!ledgers[ALL][planOf(r.person).payAccount];
+    const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const dmy = d => +d.slice(8) + ' ' + MONTHS[+d.slice(5, 7) - 1].slice(0, 3);
+
     income.forEach(r => {
       if (r.date < start) return;
-      [r.person, ALL].forEach(k => fundNames.forEach(f => bump(k, accountOn(f, r.date), r.month, 'allocated', r.alloc[f], f)));
+      const who = byCode[r.person] ? byCode[r.person].name || r.person : r.person;
+      if (!physical(r)) {
+        const per = {};
+        fundNames.forEach(f => { const a = accountOn(f, r.date); per[a] = (per[a] || 0) + r.alloc[f]; });
+        [r.person, ALL].forEach(k => fundNames.forEach(f => bump(k, accountOn(f, r.date), r.month, 'allocated', r.alloc[f], f)));
+        // Whole cents, as the bank has them: the other accounts get their share to the cent (what was moved on payday),
+        // the account the pay landed in keeps the rest. The difference to the exact shares has no fund.
+        const accs = Object.keys(per).filter(a => Math.abs(per[a]) > 1e-9);
+        const main = accs.indexOf(payIn) >= 0 ? payIn : accs[0];
+        const whole = round2(accs.reduce((s, a) => s + per[a], 0));
+        accs.forEach(a => {
+          const c = a === main ? round2(whole - accs.filter(x => x !== main).reduce((s, x) => s + round2(per[x]), 0)) : round2(per[a]);
+          const d = c - per[a];
+          if (Math.abs(d) > 1e-9) [r.person, ALL].forEach(k => bump(k, a, r.month, 'allocated', d));
+          per[a] = c;
+        });
+        itemBoth(r.person, per, { date: r.date, kind: 'income', id: r.id, person: r.person, what: (r.isPay ? 'Pay' : 'Other income') + ' · ' + who, note: r.note || '' });
+        return;
+      }
+      const plan = planOf(r.person);
+      [r.person, ALL].forEach(k => fundNames.forEach(f => bump(k, payIn, r.month, 'allocated', r.alloc[f], f)));
+      itemBoth(r.person, { [payIn]: r.net }, { date: r.date, kind: 'income', id: r.id, person: r.person, what: 'Pay · ' + who });
+      if (!r.transferred) return; // not moved yet: the whole pay is still in the Everyday Account
+      const T = r.transferred < r.date ? r.date : r.transferred;
+      const moved = {};
+      fundNames.forEach(f => {
+        const v = r.alloc[f];
+        if (!v) return;
+        const acc = accountOn(f, T);
+        const to = weeklyAccounts.indexOf(acc) >= 0 && acc !== plan.payAccount && acc !== payIn ? acc : plan.payAccount;
+        if (to === payIn) return;
+        moved[to] = (moved[to] || 0) + v;
+        [r.person, ALL].forEach(k => { bump(k, payIn, monthOf(T), 'transferOut', v, f); bump(k, to, monthOf(T), 'transferIn', v, f); });
+      });
+      // The bank moves whole cents, as the Move to savings card says: each weekly account its share to the cent, the
+      // rest what's left of the pay. The difference to the exact shares goes with the transfer (no fund).
+      const tos = Object.keys(moved);
+      const cents = {};
+      tos.filter(a => a !== plan.payAccount).forEach(a => { cents[a] = round2(moved[a]); });
+      if (moved[plan.payAccount] !== undefined) cents[plan.payAccount] = round2(r.net - tos.filter(a => a !== plan.payAccount).reduce((s, a) => s + cents[a], 0));
+      tos.forEach(a => {
+        const d = cents[a] - moved[a];
+        if (Math.abs(d) > 1e-9) [r.person, ALL].forEach(k => { bump(k, payIn, monthOf(T), 'transferOut', d); bump(k, a, monthOf(T), 'transferIn', d); });
+        moved[a] = cents[a];
+      });
+      const it = { date: T, kind: 'income', id: r.id, person: r.person };
+      itemBoth(r.person, { [payIn]: -tos.reduce((s, a) => s + moved[a], 0) }, Object.assign({ what: 'Moved ' + who + '’s ' + dmy(r.date) + ' pay to ' + tos.join(', ') }, it));
+      tos.forEach(a => itemBoth(r.person, { [a]: moved[a] }, Object.assign({ what: 'From ' + who + '’s ' + dmy(r.date) + ' pay' }, it)));
     });
     expenses.forEach(r => {
       if (r.date < start || !fundAccount[r.fund]) return;
-      Object.keys(r.shares).forEach(c => [c, ALL].forEach(k => bump(k, accountOn(r.fund, r.date), r.month, 'spent', r.shares[c], r.fund)));
+      const a = accountOn(r.fund, r.date);
+      Object.keys(r.shares).forEach(c => [c, ALL].forEach(k => bump(k, a, r.month, 'spent', r.shares[c], r.fund)));
+      const it = { date: r.date, kind: 'expenses', id: r.id, person: r.person, what: r.description || r.category, note: r.description ? r.category : '' };
+      Object.keys(r.shares).forEach(c => item(c, a, -r.shares[c], it));
+      item(ALL, a, -Object.keys(r.shares).reduce((s, c) => s + r.shares[c], 0), it);
     });
+    const planNote = (r, prefix) => planOf(r.person) && String(r.note || '').indexOf(prefix) === 0;
     adjustments.forEach(r => {
       if (r.date < start) return;
+      const note = String(r.note || '');
+      const it = { date: r.date, kind: 'adjustments', id: r.id, person: r.person, what: note || 'Adjustment' };
+      const move = (from, to, v, fund) => {
+        if (!(v > 0.004) || from === to || !ledgers[ALL][from] || !ledgers[ALL][to]) return;
+        [r.person, ALL].forEach(k => { bump(k, from, r.month, 'transferOut', v, fund); bump(k, to, r.month, 'transferIn', v, fund); });
+        itemBoth(r.person, { [from]: -v, [to]: v }, it);
+      };
+      if (planNote(r, TOP_UP_NOTE) && payIn) {
+        // The money the top-up moved between Self Saving and the Everyday Account (said in the note).
+        const pa = planOf(r.person).payAccount;
+        const rest = restBy(r);
+        const there = /moved \$([\d,]+\.\d{2}) from /.exec(note);
+        const back = /moved \$([\d,]+\.\d{2}) back to /.exec(note);
+        if (rest) move(pa, payIn, rest, 'Living Expenses');
+        else if (there) move(pa, payIn, Number(there[1].replace(/,/g, '')), 'Living Expenses');
+        else if (back) move(payIn, pa, Number(back[1].replace(/,/g, '')), 'Living Expenses');
+        // Left over kept as Savings (Living Expenses ↔ Savings) only changes the budget: the money stays where it is.
+        if (r.fromFund && r.toFund) return;
+      }
+      if (planNote(r, MONTH_MOVE_NOTE) && payIn) {
+        // The month's shares for the other accounts (Shared Saving: Tuition + GPGZ) leave Self Saving.
+        const x = /^Monthly savings transfer (\w+) (\d{4})/.exec(note);
+        const mi = x ? MONTHS.indexOf(x[1]) : -1;
+        if (mi >= 0) {
+          const ym = x[2] + '-' + String(mi + 1).padStart(2, '0');
+          const pa = planOf(r.person).payAccount;
+          const pays = income.filter(p => p.person === r.person && onPlan(p) && p.month === ym);
+          const per = {};
+          fundNames.forEach(f => {
+            const a = accountOn(f, r.date);
+            if (a === pa || a === payIn || weeklyAccounts.indexOf(a) >= 0) return;
+            const v = pays.reduce((s, p) => s + p.alloc[f], 0);
+            if (Math.abs(v) < 0.005) return;
+            per[a] = (per[a] || 0) + v;
+            [r.person, ALL].forEach(k => { bump(k, pa, r.month, 'transferOut', v, f); bump(k, a, r.month, 'transferIn', v, f); });
+          });
+          // to the cent, as the bank moved it
+          Object.keys(per).forEach(a => {
+            const d = round2(per[a]) - per[a];
+            if (Math.abs(d) > 1e-9) [r.person, ALL].forEach(k => { bump(k, pa, r.month, 'transferOut', d); bump(k, a, r.month, 'transferIn', d); });
+            per[a] = round2(per[a]);
+          });
+          const tot = Object.keys(per).reduce((s, a) => s + per[a], 0);
+          if (tot) itemBoth(r.person, Object.assign({ [pa]: -tot }, per), it);
+        }
+        return;
+      }
       [r.person, ALL].forEach(k => {
         if (r.fromAccount && r.fromAccount === r.toAccount) {
           // Between two funds in the same account: the account's total stays the same.
@@ -903,10 +1025,19 @@ function TrackerEngine() {
         if (r.fromAccount) bump(k, r.fromAccount, r.month, r.toAccount ? 'transferOut' : 'deducted', r.amount, r.fromFund);
         if (r.toAccount) bump(k, r.toAccount, r.month, r.fromAccount ? 'transferIn' : 'added', r.amount, r.toFund);
       });
+      if (r.fromAccount !== r.toAccount) {
+        const per = {};
+        if (r.fromAccount) per[r.fromAccount] = -r.amount;
+        if (r.toAccount) per[r.toAccount] = r.amount;
+        itemBoth(r.person, per, it);
+      }
     });
     interest.forEach(r => {
       if (r.date < start || r.wallet) return;
       Object.keys(r.shares).forEach(c => [c, ALL].forEach(k => bump(k, r.account, r.month, 'interest', r.shares[c], r.fund)));
+      const it = { date: r.date, kind: 'interest', id: r.id, person: r.person, what: 'Interest' + (r.note ? ' · ' + r.note : '') };
+      Object.keys(r.shares).forEach(c => item(c, r.account, r.shares[c], it));
+      item(ALL, r.account, Object.keys(r.shares).reduce((s, c) => s + r.shares[c], 0), it);
     });
     const flowIn = x => x.allocated + x.interest + x.transferIn + x.added;
     const flowOut = x => x.spent + x.transferOut + x.deducted;
@@ -978,21 +1109,13 @@ function TrackerEngine() {
     const eventOrder = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.at - b.at || a.rank - b.rank);
     /** A bank account's records: everything that makes up its Accounts page balance, for that person (or both, if shared). */
     function ledgerEvents(w) {
-      const k = w.owner === SHARED ? ALL : w.owner;
-      const here = (f, date) => accountOn(f, date) === w.linked;
-      const events = [];
-      const add = (kind, r, title, note, change) => { if (Math.abs(change) >= 0.005) events.push({ kind, id: r.id, date: r.date, month: r.month, title, note, change }); };
-      income.filter(r => r.date >= start && (k === ALL || r.person === k)).forEach(r => add('income', r, r.hours ? 'Pay' : 'Other income', r.note, sum(fundNames.filter(f => here(f, r.date)).map(f => r.alloc[f]))));
-      expenses.filter(r => r.date >= start && here(r.fund, r.date)).forEach(r => add('expenses', r, r.description || r.category, r.description ? r.category : '', -(k === ALL ? r.amount : r.shares[k] || 0)));
-      adjustments.filter(r => r.date >= start && (k === ALL || r.person === k) && r.fromAccount !== r.toAccount).forEach(r =>
-        add('adjustments', r, r.note || 'Transfer', '', (r.toAccount === w.linked ? r.amount : 0) - (r.fromAccount === w.linked ? r.amount : 0)));
-      interest.filter(r => r.date >= start && r.account === w.linked).forEach(r => add('interest', r, 'Interest', r.note, k === ALL ? r.amount : r.shares[k] || 0));
+      // The account's own history from the Accounts page (ledgers[…].items), so both show the same money.
+      const L = ledgers[w.owner === SHARED ? ALL : w.owner][w.linked];
+      const events = (L ? L.items : []).map(i => ({ kind: i.kind, id: i.id, date: i.date, month: monthOf(i.date), title: i.what, note: i.note || '', change: i.amount }));
       let running = 0;
-      // Fund shares aren't whole cents, so only round for showing: the last line must match the account's balance.
       events.sort(byDate).forEach(e => {
         running += e.change;
         e.balance = round2(running);
-        e.change = round2(e.change);
       });
       return events;
     }
