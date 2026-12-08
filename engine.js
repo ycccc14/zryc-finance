@@ -78,14 +78,15 @@ function TrackerEngine() {
   const ALSO_HELD_WITH = { 'Savings': 'Emergency Fund' };
 
   /**
-   * Monthly plan: from `from`, a person's whole pay goes straight into `payAccount` (Self Saving) on payday, instead
-   * of being moved to the savings accounts every week. The budget % still splits every pay into the funds, but the
-   * money is moved once a month:
+   * Monthly plan: from `from`, a person's pay lands in the Everyday Account and on payday everything goes out of it
+   * (App.html payMoves, Push.gs pushPlanPayText_), so the Living share waits in `payAccount` (Self Saving) instead of
+   * being spent from the Everyday Account straight away. The budget % still splits every pay into the funds:
+   * - on every payday, the Emergency Fund and Visa 485 shares go to GoalSaver and Visa GoalSaver (PLAN_WEEKLY_FUNDS),
+   *   and the rest of the pay to Self Saving;
+   * - on the month's last payday, the month's shares for the other accounts (Shared Saving: Tuition + GPGZ) also come
+   *   out of that pay (less is left for Self Saving), recorded with a $0 MONTH_MOVE_NOTE entry;
    * - on the 1st, the Everyday Account is topped up to last month's Living Expenses share (whatever is left from last
-   *   month stays there, so only what was spent goes back; the unspent part is kept in Self Saving as Savings);
-   * - on every payday, the Emergency Fund and Visa 485 shares go to GoalSaver and Visa GoalSaver (PLAN_WEEKLY_FUNDS);
-   * - on the month's last payday, the month's shares for the other accounts (Shared Saving: Tuition + GPGZ) go across
-   *   from Self Saving in one go.
+   *   month stays there, so only what was spent goes back; the unspent part is kept in Self Saving as Savings).
    * So the everyday budget for a month is last month's Living Expenses share, not this month's.
    * Each person's pay is split by their own budget % (Allocations), so YC keeps YC's split.
    */

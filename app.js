@@ -1031,8 +1031,9 @@
       [E.addMonths(now, -1), now].forEach(m => {
         const pays = M.income.filter(r => r.person === c && E.onPlan(r) && r.month === m && r.date <= M.today);
         if (!pays.length || monthMoved(c, m) || store.get('monthmove-' + c + '-' + m)) return;
-        const lastPay = pays[pays.length - 1].date;
-        if (m === now && E.monthOf(E.addDays(lastPay, 7)) === m) return; // not the month's last payday yet
+        const last = pays[pays.length - 1];
+        if (m === now && !isLastPay(last)) return; // not the month's last payday yet
+        if (!last.transferred && last.date >= E.addDays(M.today, -21)) return; // shown with that pay in Move to savings
         const amt = a => sumOf(pays, r => sumOf(fundsIn(a), f => r.alloc[f]));
         const lines = targets.filter(a => Math.abs(amt(a)) > 0.004);
         if (!lines.length) return;
@@ -1054,6 +1055,52 @@
   }
   /** The month's other shares were moved: a $0 entry noted "Monthly savings transfer December 2026 …". */
   const monthMoved = (c, m) => state.M.adjustments.some(r => r.person === c && String(r.note).indexOf(E.MONTH_MOVE_NOTE + ' ' + monthLong(m) + ' ' + m.slice(0, 4)) === 0);
+  /** The month's last payday: a week later is next month. */
+  const isLastPay = r => E.monthOf(E.addDays(r.date, 7)) !== r.month;
+
+  /**
+   * What to move from one pay, as [[account, amount], …] in order.
+   * Monthly plan: the pay lands in the Everyday Account. Every payday GoalSaver and Visa GoalSaver get their share
+   * and the rest goes to Self Saving; on the month's last payday the month's shares for Shared Saving (Tuition + GPGZ)
+   * come out of this pay too, so less is left for Self Saving. monthMove ('ZR|2026-12') then says that month's
+   * transfer is done along with this pay. Other pays: each account's share, from the pay account.
+   */
+  function payMoves(r) {
+    const M = state.M;
+    const living = fundOf('Living Expenses') || M.funds[0];
+    const from = living ? living.account : 'your pay account';
+    const share = (x, a) => sumOf(fundsIn(a), f => x.alloc[f]);
+    // to the cent first, so a pay's lines add up to it exactly and totals match the lines
+    const keep = l => l.map(x => [x[0], E.round2(x[1])]).filter(x => Math.abs(x[1]) > 0.004);
+    if (!E.onPlan(r)) return { from, lines: keep(M.accounts.filter(a => a !== from).map(a => [a, share(r, a)])), monthMove: '', last: false };
+    const plan = E.planOf(r.person);
+    // the rest's account (Self Saving) is never its own line, even if a weekly fund is kept there
+    const lines = keep(planWeekly().filter(a => a !== plan.payAccount && a !== from).map(a => [a, share(r, a)]));
+    const last = isLastPay(r) && !monthMoved(r.person, r.month) && !store.get('monthmove-' + r.person + '-' + r.month);
+    if (last) {
+      const pays = M.income.filter(x => x.person === r.person && E.onPlan(x) && x.month === r.month && x.date <= r.date);
+      keep(planMonthly(r.person).map(a => [a, sumOf(pays, x => share(x, a))])).forEach(x => lines.push(x));
+    }
+    const rest = E.round2(r.net - sumOf(lines, x => x[1]));
+    if (Math.abs(rest) > 0.004) lines.push([plan.payAccount, rest]);
+    return { from, lines, monthMove: last ? r.person + '|' + r.month : '', last, payAccount: plan.payAccount };
+  }
+
+  /**
+   * Saves the $0 "Monthly savings transfer <Month YYYY>: moved $… to Shared Saving from …" entry for a person's month.
+   * `from`: where the money came from (the Everyday Account when it went with the last pay; Self Saving otherwise).
+   */
+  function saveMonthMove(key, m, from) {
+    // Nothing changes in the book (the shares were counted in their funds on payday): a $0 entry just records the move.
+    const plan = E.planOf(key);
+    const pays = state.M.income.filter(r => r.person === key && E.onPlan(r) && r.month === m);
+    const parts = planMonthly(key).map(a => [a, E.round2(sumOf(pays, r => sumOf(fundsIn(a), f => r.alloc[f])))]).filter(x => Math.abs(x[1]) > 0.004);
+    const savings = (state.M.funds.find(f => f.account === plan.payAccount && /^savings?$/i.test(f.name)) || {}).name || 'Savings';
+    const to = parts.length ? fundsIn(parts[0][0])[0] : '';
+    if (!to) { store.set('monthmove-' + key + '-' + m, '1'); renderKeepingPlace(); return; }
+    persist('adjustments', { id: newId('adjustments'), date: state.M.today, person: key, fromFund: savings, toFund: to, amount: 0,
+      note: E.MONTH_MOVE_NOTE + ' ' + monthLong(m) + ' ' + m.slice(0, 4) + ': moved ' + parts.map(x => '$' + x[1].toFixed(2) + ' to ' + x[0]).join(', ') + ' from ' + (from || plan.payAccount) }, true, '✓ ' + pName(key) + '’s ' + monthLong(m) + ' savings moved');
+  }
 
   /** Pays (wages, not other income) from the last 3 weeks whose savings transfers aren't marked done. */
   function transferCard() {
@@ -1061,19 +1108,26 @@
     const from = E.addDays(M.today, -21);
     const pending = M.income.filter(r => r.isPay && !r.transferred && r.date >= from && r.date <= M.today && (state.person === 'All' || r.person === state.person));
     if (!pending.length) return '';
-    const living = fundOf('Living Expenses') || M.funds[0];
-    const targets = M.accounts.filter(a => !living || a !== living.account);
-    // On the monthly plan the pay is in Self Saving, and only GoalSaver and Visa GoalSaver get theirs each payday.
-    const amt = (r, a) => (E.onPlan(r) && planWeekly().indexOf(a) < 0 ? 0 : sumOf(fundsIn(a), f => r.alloc[f]));
-    const src = r => (E.onPlan(r) ? E.planOf(r.person).payAccount : living ? living.account : 'your pay account');
-    const froms = pending.map(src).filter((a, i, l) => l.indexOf(a) === i);
-    const rows = pending.slice().reverse().map(r => `<div class="insight" style="align-items:flex-start">${avatar(r.person, 'lg')}<div style="flex:1;min-width:0">
-      <strong>${esc(pName(r.person))}’s pay · ${dayLabel(r.date)}</strong> <span class="muted small">net ${money(r.net)}${froms.length > 1 ? ' · from ' + esc(src(r)) : ''}</span>
-      <div class="row" style="margin-top:6px">${targets.filter(a => Math.abs(amt(r, a)) > 0.004).map(a => `<span class="chip" style="padding-left:10px">${esc(aIcon(a))} ${esc(a)} <strong>${money(amt(r, a))}</strong></span>`).join('')}</div>
-      <button class="btn" data-act="xfer-done" data-key="${esc(r.id)}" style="margin-top:8px">✅ Done</button></div></div>`).join('');
-    const totals = pending.length > 1 ? `<div class="receipt" style="margin-bottom:6px"><strong>Total to move</strong>${targets.filter(a => Math.abs(sumOf(pending, r => amt(r, a))) > 0.004).map(a =>
-      `<div class="line"><span>${esc(aIcon(a))} ${esc(a)}</span><strong>${money(sumOf(pending, r => amt(r, a)))}</strong></div>`).join('')}
-      <button class="btn primary" data-act="xfer-done" data-key="${pending.map(r => esc(r.id)).join(',')}">✅ All done</button></div>` : '';
+    const moves = {};
+    pending.forEach(r => { moves[r.id] = payMoves(r); });
+    const froms = pending.map(r => moves[r.id].from).filter((a, i, l) => l.indexOf(a) === i);
+    // "Self Saving (the rest)"; a negative rest (the month's shares are more than what's left of this pay) comes out of it.
+    const label = (mv, a, v) => (a === mv.payAccount ? (v < 0 ? 'Take from ' + esc(a) : esc(a) + ' <span class="muted">(the rest)</span>') : esc(a));
+    const rows = pending.slice().reverse().map(r => { const mv = moves[r.id]; return `<div class="insight" style="align-items:flex-start">${avatar(r.person, 'lg')}<div style="flex:1;min-width:0">
+      <strong>${esc(pName(r.person))}’s pay · ${dayLabel(r.date)}</strong> <span class="muted small">net ${money(r.net)}${froms.length > 1 ? ' · from ' + esc(mv.from) : ''}</span>
+      ${mv.last ? `<div class="muted small">Last pay of ${monthLong(r.month)}: Shared Saving gets the month’s share today</div>` : ''}
+      <div class="receipt" style="margin-top:6px">${mv.lines.map(([a, v]) => `<div class="line"><span>${esc(aIcon(a))} ${label(mv, a, v)}</span><strong>${money(Math.abs(v))}</strong></div>`).join('')}</div>
+      <button class="btn" data-act="xfer-done" data-key="${esc(r.id)}"${mv.monthMove ? ` data-monthmove="${esc(mv.monthMove)}"` : ''} style="margin-top:8px">✅ Done</button></div></div>`; }).join('');
+    let totals = '';
+    if (pending.length > 1) {
+      const sum = {};
+      const order = [];
+      pending.forEach(r => moves[r.id].lines.forEach(([a, v]) => { if (!(a in sum)) { sum[a] = 0; order.push(a); } sum[a] = E.round2(sum[a] + v); }));
+      const mm = pending.map(r => moves[r.id].monthMove).filter(Boolean);
+      totals = `<div class="receipt" style="margin-bottom:6px"><strong>Total to move</strong>${order.filter(a => Math.abs(sum[a]) > 0.004).map(a =>
+        `<div class="line"><span>${esc(aIcon(a))} ${sum[a] < 0 ? 'Take from ' + esc(a) : esc(a)}</span><strong>${money(Math.abs(sum[a]))}</strong></div>`).join('')}
+        <button class="btn primary" data-act="xfer-done" data-key="${pending.map(r => esc(r.id)).join(',')}"${mm.length ? ` data-monthmove="${esc(mm.join(','))}"` : ''}>✅ All done</button></div>`;
+    }
     return `<section class="card"><div class="card-head"><h2>💸 Move to savings</h2><span class="hint">${froms.length === 1 ? 'from ' + esc(froms[0]) : 'each payday'}</span></div>${totals}${rows}</section>`;
   }
 
@@ -4510,6 +4564,9 @@
         state.app.data.income.forEach(r => { if (r.id in was) r.transferred = was[r.id]; });
         refreshLocal(); toast(errText(err), true); saveDone(null);
       });
+      // The month's last pay also moved Shared Saving's share: record that month as done too.
+      const payIn = (fundOf('Living Expenses') || state.M.funds[0] || {}).account;
+      (el.dataset.monthmove || '').split(',').filter(Boolean).forEach(x => { const [c, m] = x.split('|'); if (!monthMoved(c, m)) saveMonthMove(c, m, payIn); });
     } else if (act === 'topup-yes' || act === 'topup-no' || act === 'topup-use') {
       const m = E.monthOf(state.M.today);
       const t = E.everydayTopUp(state.M, key, m);
@@ -4564,16 +4621,7 @@
       renderKeepingPlace();
       toast('OK, it stays in ' + t.payAccount);
     } else if (act === 'month-move') {
-      // Nothing changes in the book (the shares were counted in their funds on payday): a $0 entry just records the move.
-      const m = el.dataset.month;
-      const plan = E.planOf(key);
-      const pays = state.M.income.filter(r => r.person === key && E.onPlan(r) && r.month === m);
-      const parts = planMonthly(key).map(a => [a, E.round2(sumOf(pays, r => sumOf(fundsIn(a), f => r.alloc[f])))]).filter(x => Math.abs(x[1]) > 0.004);
-      const savings = (state.M.funds.find(f => f.account === plan.payAccount && /^savings?$/i.test(f.name)) || {}).name || 'Savings';
-      const to = parts.length ? fundsIn(parts[0][0])[0] : '';
-      if (!to) { store.set('monthmove-' + key + '-' + m, '1'); renderKeepingPlace(); return; }
-      persist('adjustments', { id: newId('adjustments'), date: state.M.today, person: key, fromFund: savings, toFund: to, amount: 0,
-        note: E.MONTH_MOVE_NOTE + ' ' + monthLong(m) + ' ' + m.slice(0, 4) + ': moved ' + parts.map(x => '$' + x[1].toFixed(2) + ' to ' + x[0]).join(', ') + ' from ' + plan.payAccount }, true, '✓ ' + pName(key) + '’s ' + monthLong(m) + ' savings moved');
+      saveMonthMove(key, el.dataset.month);
     } else if (act === 'plan-split') {
       addPlanSplit(el);
     } else if (act === 'backup-csv') {
