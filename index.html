@@ -1167,16 +1167,15 @@
   /* Watches what the app draws and animates the change: it never reads or writes data, and never handles a tap.
      - the selected pill slides between options (tabs, Both/ZR/YC, All/ZR/YC/Shared, form switches, bottom bar)
      - a new page's cards rise in one after another
-     - big amounts roll to their new value, budget bars grow to theirs */
+     - budget bars grow to their new length (amounts always show the exact figure, never animated) */
   (function () {
     if (!window.MutationObserver || !Element.prototype.animate) return;
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     var GROUPS = ['.band-tabs', '.scope-seg', '.mini-tabs', '.seg', '#nav-bottom'];
-    /* only the two headline amounts roll, briefly; everything else just shows its new figure */
-    var NUMS = ['.sum-left', '.acct-total strong'];
+    /* Amounts never animate: a finance app shows the exact figure at once (a rolling number could be caught
+       mid-roll by the next redraw and settle on a wrong value). Only the budget bar grows to its new length. */
     var BARS = ['.sum-hero .bar > span'];
-    var ROLL_MS = 350;
-    var pills = {}, nums = {}, bars = {}, lastPage = null;
+    var pills = {}, bars = {}, lastPage = null;
 
     function ours(rec) {
       if (rec.target.closest && rec.target.closest('[data-mo]')) return true;
@@ -1232,34 +1231,6 @@
       return true;
     }
 
-    /* amounts roll from the old figure to the new one ("$1,234.56", "−$42.00", "$17.8k"); the exact text is put back at the end */
-    var NUM = /^([^0-9]*?)([0-9][0-9,]*(?:\.[0-9]+)?)([^0-9]*)$/;
-    function rollNumbers(fresh) {
-      NUMS.forEach(function (sel) {
-        document.querySelectorAll(sel).forEach(function (el, i) {
-          var key = sel + i, text = el.textContent, was = nums[key];
-          nums[key] = text;
-          if (fresh || was === undefined || was === text || el.children.length) return; /* a new page shows its figures straight away */
-          var a = NUM.exec(was), b = NUM.exec(text);
-          if (!a || !b || a[1] !== b[1] || a[3] !== b[3]) return;
-          var from = parseFloat(a[2].split(',').join('')), to = parseFloat(b[2].split(',').join(''));
-          var dec = (b[2].split('.')[1] || '').length;
-          var fmt = function (v) { return b[1] + v.toLocaleString('en-AU', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + b[3]; };
-          var start = performance.now(), finished = false;
-          el.setAttribute('data-mo', '');
-          var finish = function () { if (finished) return; finished = true; el.textContent = text; el.removeAttribute('data-mo'); };
-          setTimeout(finish, ROLL_MS + 60); /* the exact figure always lands, even if the phone skips frames */
-          (function step(now) {
-            if (finished || !el.isConnected) return;
-            var p = Math.min(1, (now - start) / ROLL_MS), e = 1 - Math.pow(1 - p, 3);
-            if (p >= 1) { finish(); return; }
-            el.textContent = fmt(from + (to - from) * e);
-            requestAnimationFrame(step);
-          })(start);
-        });
-      });
-    }
-
     /* budget bars grow from their old length to the new one (from empty on a new page) */
     function growBars(fresh) {
       BARS.forEach(function (sel) {
@@ -1275,7 +1246,6 @@
     function run() {
       var fresh = enterPage();
       slidePills();
-      rollNumbers(fresh);
       growBars(fresh);
     }
     /* runs once per batch of changes, and only watches the parts the app redraws */
@@ -1321,8 +1291,8 @@
   <div id="lock" class="lock" hidden></div>
   <div id="pair" hidden></div>
   <script src="vendor/chart.umd.js"></script>
-  <script src="engine.js?v=db3e85549d"></script>
-  <script>window.__API__ = 'https://script.google.com/macros/s/AKfycbwCJHHo-c-g1w1cmaxhtk2mJoHPa9-KMviPK4LY1PrmuAXcLhm5J0kNenylmUy0bi5TTg/exec'; window.__BUILD__ = 'db3e85549d';</script>
-  <script src="boot.js?v=db3e85549d"></script>
+  <script src="engine.js?v=305fd3be11"></script>
+  <script>window.__API__ = 'https://script.google.com/macros/s/AKfycbwCJHHo-c-g1w1cmaxhtk2mJoHPa9-KMviPK4LY1PrmuAXcLhm5J0kNenylmUy0bi5TTg/exec'; window.__BUILD__ = '305fd3be11';</script>
+  <script src="boot.js?v=305fd3be11"></script>
 </body>
 </html>
