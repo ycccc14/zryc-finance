@@ -266,6 +266,22 @@
     if (adjHalf(rec.id)) items.push({ kind: 'adjustments', remove: inId });
     return items;
   }
+  /**
+   * An Everyday top-up entry says in its note how much moved between the bank accounts ("moved $390.74 from
+   * Self Saving"); the accounts follow the note. When that was this entry's own amount (to the cent) and the amount
+   * is edited, the note says the new amount too, so both accounts change with the edit.
+   */
+  function topUpNoteFollows(rec) {
+    const note = String(rec.note || '');
+    if (note.indexOf(E.TOP_UP_NOTE) !== 0 || /\(rest of the budget\)/.test(note)) return note;
+    const prev = (state.app.data.adjustments || []).find(r => String(r.id) === String(rec.id));
+    const m = /moved \$([\d,]+\.\d{2}) (from|back to) /.exec(note);
+    if (!prev || !m) return note;
+    const was = Number(prev.amount);
+    const said = Number(m[1].replace(/,/g, ''));
+    if (Math.abs(said - was) > 0.015 || Math.abs(Number(rec.amount) - said) < 0.005) return note;
+    return note.replace(m[0], 'moved $' + Number(rec.amount).toFixed(2) + ' ' + m[2] + ' ');
+  }
   /** Accounts that earn interest: all except the everyday spending account. */
   const interestAccounts = () => {
     const everyday = (fundOf('Living Expenses') || {}).account;
@@ -3862,6 +3878,7 @@
       persistBundle([{ kind: 'expenses', record: payload }, { kind: 'bills', record: moved }], moved.done ? '✓ Paid' : '✓ Paid · next due ' + dayLabel(moved.date), reopen);
     } else if (reopen.kind === 'bills') persist('bills', payload, isNew, (isNew ? '✓ Bill added' : '✓ Saved') + (payload.done ? '' : ' · due ' + dayLabel(payload.date)), reopen);
     else if (reopen.kind === 'adjustments') {
+      if (!isNew) payload.note = topUpNoteFollows(payload);
       const items = adjItems(payload, adjAccts[0], adjAccts[1]);
       const msg = isNew ? '✓ ' + label + ' added' : '✓ Saved';
       if (items.length > 1) persistBundle(items, msg, reopen);

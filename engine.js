@@ -978,9 +978,12 @@ function TrackerEngine() {
         const rest = restBy(r);
         const there = /moved \$([\d,]+\.\d{2}) from /.exec(note);
         const back = /moved \$([\d,]+\.\d{2}) back to /.exec(note);
+        // An entry that is itself that move (same accounts, within a cent) moves its own amount: that's what an
+        // edit changes (the app rewrites the note too, but an entry edited before that still comes out right).
+        const own = (x, from, to) => (r.fromAccount === from && r.toAccount === to && Math.abs(r.amount - x) < 0.015 ? r.amount : x);
         if (rest) move(pa, payIn, rest, 'Living Expenses');
-        else if (there) move(pa, payIn, Number(there[1].replace(/,/g, '')), 'Living Expenses');
-        else if (back) move(payIn, pa, Number(back[1].replace(/,/g, '')), 'Living Expenses');
+        else if (there) move(pa, payIn, own(Number(there[1].replace(/,/g, '')), pa, payIn), 'Living Expenses');
+        else if (back) move(payIn, pa, own(Number(back[1].replace(/,/g, '')), payIn, pa), 'Living Expenses');
         // Left over kept as Savings (Living Expenses ↔ Savings) only changes the budget: the money stays where it is.
         if (r.fromFund && r.toFund) return;
       }
