@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -405,9 +405,10 @@
   [data-act], [role=button], .modal { cursor: pointer; }
   .sheet { cursor: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   .modal { overscroll-behavior: contain; }
-  /* No double-tap zoom (or 300 ms tap delay) anywhere: children can only narrow this, never undo it.
-     Pinch zoom and scrolling still work. */
-  html, button, a, select, [role=button], [data-act] { touch-action: manipulation; }
+  /* No zoom at all, like a real app: no double tap and no pinch (no 300 ms tap delay either). Set on every element
+     because iPhone doesn't always pass it down; the script after the styles also stops iPhone's pinch gesture.
+     Scrolling still works. */
+  * { touch-action: pan-x pan-y; }
   /* dvh = the visible height with Safari's toolbars, so the Save button is never hidden. */
   .sheet { max-height: 94vh; max-height: 94dvh; }
   /* iOS date fields ignore width:100% and overflow two-column rows without this. */
@@ -683,7 +684,7 @@
   .calc-rate input { width: 88px; min-height: 34px; padding: 4px 8px; font-size: 16px; }
   .calc-keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   .calc-keys button { min-height: 46px; border: 0; border-radius: 14px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line);
-    font-size: 21px; font-weight: 650; color: var(--ink); cursor: pointer; touch-action: manipulation; }
+    font-size: 21px; font-weight: 650; color: var(--ink); cursor: pointer; touch-action: pan-x pan-y; }
   .calc-keys button.op { background: var(--soft); color: var(--accent); font-weight: 800; }
   .calc-keys button.wide { grid-column: span 2; }
   .calc-keys button:active { transform: scale(.96); }
@@ -733,7 +734,7 @@
   .lock-dots i.on { background: currentColor; }
   .lock-note { margin: 0; min-height: 1.45em; font-size: 14px; font-weight: 650; }
   .lock-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: min(14px, 2vh); width: 100%; justify-items: center; }
-  .lock-keys button { width: min(74px, 11vh); height: min(74px, 11vh); border: 0; border-radius: 50%; background: rgba(255, 255, 255, .6); color: var(--band-ink); font-size: 27px; font-weight: 650; cursor: pointer; touch-action: manipulation; }
+  .lock-keys button { width: min(74px, 11vh); height: min(74px, 11vh); border: 0; border-radius: 50%; background: rgba(255, 255, 255, .6); color: var(--band-ink); font-size: 27px; font-weight: 650; cursor: pointer; touch-action: pan-x pan-y; }
   .lock-keys button.op { background: none; font-size: 24px; }
   .lock-keys button:active { transform: scale(.94); background: rgba(255, 255, 255, .9); }
   .lock-keys button:disabled { opacity: .4; cursor: default; }
@@ -1171,6 +1172,12 @@
   :focus:not(:focus-visible) { outline: none; }
 </style>
 <script>
+  /* No zooming: iPhone ignores "no zoom" in the page settings, so its pinch gesture is stopped here. These events only
+     fire for two-finger gestures, so scrolling and taps are untouched. */
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (t) { document.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false }); });
+  document.addEventListener('dblclick', function (e) { e.preventDefault(); });
+</script>
+<script>
   /* ============================== Motion (display only) ============================== */
   /* Watches what the app draws and animates the change: it never reads or writes data, and never handles a tap.
      - the selected pill slides between options (tabs, Both/ZR/YC, All/ZR/YC/Shared, form switches, bottom bar)
@@ -1299,8 +1306,8 @@
   <div id="lock" class="lock" hidden></div>
   <div id="pair" hidden></div>
   <script src="vendor/chart.umd.js"></script>
-  <script src="engine.js?v=913f14f0b6"></script>
-  <script>window.__API__ = 'https://script.google.com/macros/s/AKfycbwCJHHo-c-g1w1cmaxhtk2mJoHPa9-KMviPK4LY1PrmuAXcLhm5J0kNenylmUy0bi5TTg/exec'; window.__BUILD__ = '913f14f0b6';</script>
-  <script src="boot.js?v=913f14f0b6"></script>
+  <script src="engine.js?v=a6f7a883c8"></script>
+  <script>window.__API__ = 'https://script.google.com/macros/s/AKfycbwCJHHo-c-g1w1cmaxhtk2mJoHPa9-KMviPK4LY1PrmuAXcLhm5J0kNenylmUy0bi5TTg/exec'; window.__BUILD__ = 'a6f7a883c8';</script>
+  <script src="boot.js?v=a6f7a883c8"></script>
 </body>
 </html>
