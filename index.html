@@ -165,7 +165,9 @@
   @media (min-width: 960px) {
     .app { display: grid; grid-template-columns: 240px minmax(0, 1fr); }
     .sidebar { display: flex; flex-direction: column; gap: 6px; position: sticky; top: 0; height: 100vh; padding: 22px 14px; background: var(--card);
-      border-right: 1px solid var(--line); }
+      border-right: 1px solid var(--line); overflow-y: auto; overscroll-behavior: contain; }
+    /* a short laptop window: the menu scrolls by itself, so "Add entry" is always reachable */
+    .sidebar > * { flex-shrink: 0; }
     .bottombar { display: none; }
     .main { padding-bottom: 40px; }
     .topbar { padding: 24px 28px 6px; }
@@ -1148,7 +1150,9 @@
   .tx:active, .sum-hero:active, .acct-board:active, .rank:active { transform: scale(.985); transition-duration: .15s; }
   .acct-chip:active { transform: scale(.95); transition-duration: .12s; }
   /* the chosen option grows a little under the finger, as glass lifts into a lens */
-  :is(.band-tabs, .scope-seg, .mini-tabs, .seg) button:active, .bottombar button:active { transform: scale(1.08); transition-duration: .18s; }
+  :is(.band-tabs, .scope-seg, .mini-tabs, .seg) button:active, .bottombar button:not(.fab):active { transform: scale(1.08); transition-duration: .18s; }
+  /* the + keeps its centring while pressed, or a held mouse click lets go beside it and nothing opens */
+  .bottombar .fab:active { transform: translate(-50%, -50%) scale(.9); transition-duration: .12s; }
   /* the pill that slides between options */
   .band-tabs, .scope-seg, .mini-tabs, .seg { position: relative; }
   :is(.band-tabs, .scope-seg, .mini-tabs, .seg, .bottombar) > button { position: relative; z-index: 1; }
@@ -1306,8 +1310,8 @@
   <div id="lock" class="lock" hidden></div>
   <div id="pair" hidden></div>
   <script src="vendor/chart.umd.js"></script>
-  <script src="engine.js?v=a6f7a883c8"></script>
-  <script>window.__API__ = 'https://script.google.com/macros/s/AKfycbwCJHHo-c-g1w1cmaxhtk2mJoHPa9-KMviPK4LY1PrmuAXcLhm5J0kNenylmUy0bi5TTg/exec'; window.__BUILD__ = 'a6f7a883c8';</script>
-  <script src="boot.js?v=a6f7a883c8"></script>
+  <script src="engine.js?v=71b00f2f29"></script>
+  <script>window.__API__ = 'https://script.google.com/macros/s/AKfycbwCJHHo-c-g1w1cmaxhtk2mJoHPa9-KMviPK4LY1PrmuAXcLhm5J0kNenylmUy0bi5TTg/exec'; window.__BUILD__ = '71b00f2f29';</script>
+  <script src="boot.js?v=71b00f2f29"></script>
 </body>
 </html>
